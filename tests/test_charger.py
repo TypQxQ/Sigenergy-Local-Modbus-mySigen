@@ -253,6 +253,7 @@ class TestNoRemoteEmsRule(unittest.IsolatedAsyncioTestCase):
 
         sent = []
         coordinator = _ChargerCoordinator({"mode": [power(25), power(25), power(1.5)]})
+        coordinator.dc_charge_setting = api.parse_dc_charge_setting(SETTING)
         write = coordinator.session.async_set_dc_charge_mode
 
         async def record(body):
@@ -265,13 +266,14 @@ class TestNoRemoteEmsRule(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "confirmed")
         self.assertEqual([body["allowsDischargePower"] for body in sent], [1.5])
 
-        # The charger's rated power is the limit; 25 kW when it is not reported.
+        # The charger's rated power is the limit; without one nothing is sent.
+        large = api.parse_dc_charge_setting(SETTING)
         small = api.parse_dc_charge_setting({**SETTING, "ratedPower": 12.5})
         for reads, charger, kw, text in (
             ([power(10)], small, 12.6, r"0 to 12\.5 kW"),
-            ([power(25)], None, 25.1, "0 to 25 kW"),
-            ([power(25)], None, -1, "0 to 25 kW"),
-            ([mode(2)], None, 1.5, "did not report a discharge power"),
+            ([power(25)], large, -1, "0 to 25 kW"),
+            ([power(25)], None, 1.5, "did not report the charger's rated power"),
+            ([mode(2)], large, 1.5, "did not report a discharge power"),
         ):
             coordinator = _ChargerCoordinator({"mode": reads})
             coordinator.dc_charge_setting = charger

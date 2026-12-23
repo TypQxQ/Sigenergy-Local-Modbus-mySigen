@@ -525,8 +525,6 @@ DC_CHARGE_MODES = {"fast_charging": 0, "solar_surplus": 1, "bidirectional": 2}
 # The levels the mySigen app assumes when mySigen leaves an end out.
 DEFAULT_LEVEL_RANGE = (0, 100)
 DEFAULT_FLOOR_RANGE = (20, 100)
-# The largest DC charger, for one whose rated power mySigen does not report.
-DEFAULT_DC_RATED_KW = 25.0
 
 
 def _level_range(low: Any, high: Any, default: tuple[int, int]) -> tuple[int, int]:

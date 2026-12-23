@@ -29,8 +29,8 @@ from .control import (
     async_set_dc_stop_level,
     async_set_grid_current_limit,
     async_set_peak_shaving,
-    dc_discharge_power_max,
     dc_floor_range,
+    dc_rated_power,
     dc_stop_range,
 )
 from .entity import MySigenEntity
@@ -276,11 +276,17 @@ class DcDischargePower(MySigenEntity, NumberEntity):
 
     @property
     def native_max_value(self) -> float:
-        return dc_discharge_power_max(self.coordinator)
+        # Without a rated power the number is unavailable, so its range is unused.
+        rated = dc_rated_power(self.coordinator)
+        return rated if rated is not None else super().native_max_value
 
     @property
     def available(self) -> bool:
-        return super().available and self.native_value is not None
+        return (
+            super().available
+            and self.native_value is not None
+            and dc_rated_power(self.coordinator) is not None
+        )
 
     @property
     def native_value(self) -> float | None:

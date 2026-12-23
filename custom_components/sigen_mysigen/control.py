@@ -29,7 +29,6 @@ from .api import (
     GRID_OFF,
     GRID_ON,
     GRID_RETURNING,
-    DEFAULT_DC_RATED_KW,
     MAX_PEAK_SHAVING_KW,
     OPERATING_MODE_NAMES,
     OPERATING_MODES,
@@ -572,14 +571,15 @@ def dc_floor_range(coordinator: Any) -> tuple[int, int]:
     return mode.floor_range if mode is not None else DEFAULT_FLOOR_RANGE
 
 
-def dc_discharge_power_max(coordinator: Any) -> float:
-    """The most power the car may supply: the charger's rated power."""
+def dc_rated_power(coordinator: Any) -> float | None:
+    """The charger's rated power, the most the car may supply; None when not reported."""
     setting = coordinator.dc_charge_setting
-    rated = setting.rated_power if setting is not None else None
-    return rated if rated is not None else DEFAULT_DC_RATED_KW
+    return setting.rated_power if setting is not None else None
 
 
-def _check_discharge_power(current: Any, power_kw: float, highest: float) -> None:
+def _check_discharge_power(current: Any, power_kw: float, highest: float | None) -> None:
+    if highest is None:
+        raise CommandRefused("mySigen did not report the charger's rated power. Nothing was sent.")
     if not 0 <= power_kw <= highest:
         raise CommandRefused(f"The discharge power must be 0 to {highest:g} kW.")
     if current.discharge_power is None:
@@ -655,7 +655,7 @@ async def async_set_dc_discharge_power(
         publish=coordinator.publish_dc_charge_mode,
         sleep=sleep,
         before=lambda current: _check_discharge_power(
-            current, power_kw, dc_discharge_power_max(coordinator)
+            current, power_kw, dc_rated_power(coordinator)
         ),
         # A charger confirms a change later than the plant.
         settle=True,
