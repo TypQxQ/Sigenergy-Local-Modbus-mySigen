@@ -299,6 +299,9 @@
       "dc_charger_discharge_floor": {
         "name": "Mindestladung des E-Autos für V2X (mySigen)"
       },
+      "dc_charger_discharge_power": {
+        "name": "Entladeleistung des E-Autos für V2X (mySigen)"
+      },
       "grid_current_limit": {
         "name": "Max. Strom am Netzanschluss (mySigen)"
       },

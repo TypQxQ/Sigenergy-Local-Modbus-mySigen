@@ -13,6 +13,7 @@ import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import logging
+import math
 import re
 import time
 from typing import Any
@@ -358,6 +359,16 @@ def _int_or_none(value: Any) -> int | None:
         return None
 
 
+def _float_or_none(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def parse_available_modes(data: Any) -> frozenset[int]:
     rows = data.get("defaultWorkingModes") if isinstance(data, dict) else None
     if not isinstance(rows, list):
@@ -433,10 +444,7 @@ class PeakShaving:
         """The limit when the schedule has exactly one time slot."""
         if len(self.slots) != 1:
             return None
-        try:
-            return float(self.slots[0].get("peakPower"))
-        except (TypeError, ValueError):
-            return None
+        return _float_or_none(self.slots[0].get("peakPower"))
 
     def with_enabled(self, enabled: bool) -> dict[str, Any]:
         return {**self.raw, "controlMode": 1 if enabled else 0}
@@ -464,13 +472,8 @@ def _amperes(value: Any) -> Any:
     """
     if value in (None, ""):
         return None
-    if isinstance(value, bool):
-        return _UNREADABLE
-    try:
-        amps = float(value)
-    except (TypeError, ValueError):
-        return _UNREADABLE
-    if amps != amps or amps <= 0:
+    amps = _float_or_none(value)
+    if amps is None or amps <= 0:
         return _UNREADABLE
     return None if amps >= _NO_OWNER_LIMIT - 1 else amps
 
@@ -570,13 +573,25 @@ class DcChargeMode:
             DEFAULT_FLOOR_RANGE,
         )
 
-    def body(self, mode: str | None = None, discharge_floor: int | None = None) -> dict[str, Any]:
+    @property
+    def discharge_power(self) -> float | None:
+        """The most power (kW) the car may supply."""
+        return _float_or_none(self.raw.get("allowsDischargePower"))
+
+    def body(
+        self,
+        mode: str | None = None,
+        discharge_floor: int | None = None,
+        discharge_power: float | None = None,
+    ) -> dict[str, Any]:
         """A change: the mode code plus the read fields, one of them changed."""
         body: dict[str, Any] = {
             key: self.raw[key] for key in _DC_MODE_FIELDS if self.raw.get(key) is not None
         }
         if discharge_floor is not None:
             body["vehicleDischargeCutoffSoc"] = int(discharge_floor)
+        if discharge_power is not None:
+            body["allowsDischargePower"] = discharge_power
         body["chargeMode"] = DC_CHARGE_MODES[mode] if mode else self.raw["chargeMode"]
         return body
 
@@ -593,19 +608,20 @@ class DcChargeSetting:
 
     allowed_power: float
     stop_level: int
+    # The charger's own size (kW); None when mySigen does not report it.
+    rated_power: float | None = None
 
 
 def parse_dc_charge_setting(data: Any) -> DcChargeSetting | None:
     if not isinstance(data, dict):
         return None
     level = _int_or_none(data.get("vehicleChargingCutoffSoc"))
-    try:
-        power = float(data.get("allowedChargePower"))
-    except (TypeError, ValueError):
+    power = _float_or_none(data.get("allowedChargePower"))
+    if level is None or power is None:
         return None
-    if level is None or isinstance(data.get("allowedChargePower"), bool):
-        return None
-    return DcChargeSetting(allowed_power=power, stop_level=level)
+    return DcChargeSetting(
+        allowed_power=power, stop_level=level, rated_power=_float_or_none(data.get("ratedPower")),
+    )
 
 
 def parse_v2x_enabled(data: Any) -> bool | None:
@@ -654,14 +670,8 @@ class AcChargeMode:
     @property
     def boost_cutoff(self) -> int | None:
         """The home battery level at which battery boost stops."""
-        value = self.raw.get("cutoffSocFromPack")
-        if isinstance(value, bool):
-            return None
-        try:
-            level = round(float(value))
-        except (TypeError, ValueError):
-            return None
-        return level if 0 <= level <= 100 else None
+        level = _float_or_none(self.raw.get("cutoffSocFromPack"))
+        return round(level) if level is not None and 0 <= round(level) <= 100 else None
 
     @property
     def cutoff_range(self) -> tuple[int, int]:
@@ -719,14 +729,8 @@ def parse_ac_session_energy(data: Any) -> float | None:
         return None
     nested = data.get("acChargeRealTimeVO")
     for source in (data, nested if isinstance(nested, dict) else {}):
-        value = source.get("singleChargingPower")
-        if isinstance(value, bool):
-            continue
-        try:
-            energy = float(value)
-        except (TypeError, ValueError):
-            continue
-        if energy >= 0:
+        energy = _float_or_none(source.get("singleChargingPower"))
+        if energy is not None and energy >= 0:
             return energy
     return None
 
@@ -1208,14 +1212,7 @@ def _param_number(row: dict[str, Any], unit: str) -> float | None:
     """Read a row as a number in `unit`. A unit it cannot convert is refused."""
     text = row.get("paramValueText")
     given = row.get("paramValueUnit")
-    number: float | None = None
-    if isinstance(text, (int, float)) and not isinstance(text, bool):
-        number = float(text)
-    elif isinstance(text, str):
-        try:
-            number = float(text.strip().replace(",", "."))
-        except ValueError:
-            number = None
+    number = _float_or_none(text.replace(",", ".") if isinstance(text, str) else text)
     if number is None or not isinstance(given, str) or not given.strip():
         # Fall back to the combined form, "2.96 MWh".
         value = row.get("paramValue")

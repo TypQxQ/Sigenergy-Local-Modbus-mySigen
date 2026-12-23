@@ -299,6 +299,9 @@
       "dc_charger_discharge_floor": {
         "name": "Minimalne naładowanie auta dla V2X (mySigen)"
       },
+      "dc_charger_discharge_power": {
+        "name": "Moc rozładowania auta dla V2X (mySigen)"
+      },
       "grid_current_limit": {
         "name": "Maks. prąd przyłącza sieciowego (mySigen)"
       },

@@ -299,6 +299,9 @@
       "dc_charger_discharge_floor": {
         "name": "Bilens lägsta laddnivå för V2X (mySigen)"
       },
+      "dc_charger_discharge_power": {
+        "name": "Bilens urladdningseffekt för V2X (mySigen)"
+      },
       "grid_current_limit": {
         "name": "Max ström vid nätanslutningen (mySigen)"
       },

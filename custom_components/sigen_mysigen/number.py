@@ -25,10 +25,12 @@ from .control import (
     ac_cutoff_range,
     async_set_ac_boost_cutoff,
     async_set_dc_discharge_floor,
+    async_set_dc_discharge_power,
     async_set_dc_stop_level,
     async_set_grid_current_limit,
     async_set_peak_shaving,
     dc_floor_range,
+    dc_rated_power,
     dc_stop_range,
 )
 from .entity import MySigenEntity
@@ -51,6 +53,7 @@ async def async_setup_entry(
         entities += [
             DcStopChargingAt(coordinator, "dc_charger_stop_charging_at"),
             DcDischargeFloor(coordinator, "dc_charger_discharge_floor"),
+            DcDischargePower(coordinator, "dc_charger_discharge_power"),
         ]
     if coordinator.has_ac_charger:
         entities.append(AcBoostCutoffLevel(coordinator, "ac_charger_boost_cutoff_level"))
@@ -259,4 +262,38 @@ class AcBoostCutoffLevel(_DcLevel):
     async def async_set_native_value(self, value: float) -> None:
         await async_run_setting(self.coordinator, async_set_ac_boost_cutoff(
             self.coordinator, level=int(round(value)),
+        ))
+
+
+class DcDischargePower(MySigenEntity, NumberEntity):
+    """The most power the car may supply, up to the charger's rated power."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 0
+    _attr_native_step = 0.1
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_mode = NumberMode.BOX
+
+    @property
+    def native_max_value(self) -> float:
+        # Without a rated power the number is unavailable, so its range is unused.
+        rated = dc_rated_power(self.coordinator)
+        return rated if rated is not None else super().native_max_value
+
+    @property
+    def available(self) -> bool:
+        return (
+            super().available
+            and self.native_value is not None
+            and dc_rated_power(self.coordinator) is not None
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        mode = self.coordinator.dc_charge_mode
+        return mode.discharge_power if mode is not None else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        await async_run_setting(self.coordinator, async_set_dc_discharge_power(
+            self.coordinator, power_kw=round(float(value), 1),
         ))
