@@ -15,6 +15,13 @@ SETTING = {"allowedChargePower": 12, "ratedPower": 25, "vehicleChargingCutoffSoc
 
 
 class TestParsing(unittest.TestCase):
+    def test_float_or_none(self):
+        for value, expected in (
+            (12, 12.0), (" 12.5 ", 12.5), (0, 0.0), (-1.5, -1.5), (None, None), ("", None),
+            ("high", None), (True, None), ([], None), ("NaN", None), (float("inf"), None),
+        ):
+            self.assertEqual(api._float_or_none(value), expected, value)
+
     def test_mode(self):
         mode = api.parse_dc_charge_mode(MODE)
         self.assertEqual((mode.mode, mode.discharge_floor), ("solar_surplus", 30))
@@ -45,7 +52,7 @@ class TestParsing(unittest.TestCase):
         setting = api.parse_dc_charge_setting(SETTING)
         self.assertEqual((setting.allowed_power, setting.stop_level), (12.0, 80))
         self.assertEqual(setting.rated_power, 25.0)
-        for bad in (None, True, "", 0, -1):
+        for bad in (None, True, "", "NaN"):
             self.assertIsNone(api.parse_dc_charge_setting({**SETTING, "ratedPower": bad}).rated_power)
         for bad in (None, {}, {"allowedChargePower": True, "vehicleChargingCutoffSoc": 80},
                     {"allowedChargePower": 12}):
