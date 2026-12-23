@@ -29,7 +29,7 @@ from .api import (
     GRID_OFF,
     GRID_ON,
     GRID_RETURNING,
-    MAX_DC_DISCHARGE_KW,
+    DEFAULT_DC_RATED_KW,
     MAX_PEAK_SHAVING_KW,
     OPERATING_MODE_NAMES,
     OPERATING_MODES,
@@ -572,6 +572,20 @@ def dc_floor_range(coordinator: Any) -> tuple[int, int]:
     return mode.floor_range if mode is not None else DEFAULT_FLOOR_RANGE
 
 
+def dc_discharge_power_max(coordinator: Any) -> float:
+    """The most power the car may supply: the charger's rated power."""
+    setting = coordinator.dc_charge_setting
+    rated = setting.rated_power if setting is not None else None
+    return rated if rated is not None else DEFAULT_DC_RATED_KW
+
+
+def _check_discharge_power(current: Any, power_kw: float, highest: float) -> None:
+    if not 0 <= power_kw <= highest:
+        raise CommandRefused(f"The discharge power must be 0 to {highest:g} kW.")
+    if current.discharge_power is None:
+        raise CommandRefused("mySigen did not report a discharge power. Nothing was sent.")
+
+
 async def async_set_dc_charge_mode(
     coordinator: Any,
     *,
@@ -622,13 +636,6 @@ async def async_set_dc_discharge_floor(
     )
 
 
-def _check_discharge_power(current: Any, power_kw: float) -> None:
-    if not 0 <= power_kw <= MAX_DC_DISCHARGE_KW:
-        raise CommandRefused(f"The discharge power must be 0 to {MAX_DC_DISCHARGE_KW} kW.")
-    if current.discharge_power is None:
-        raise CommandRefused("mySigen did not report a discharge power. Nothing was sent.")
-
-
 async def async_set_dc_discharge_power(
     coordinator: Any,
     *,
@@ -647,7 +654,9 @@ async def async_set_dc_discharge_power(
         expected=lambda current: current.discharge_power == power_kw,
         publish=coordinator.publish_dc_charge_mode,
         sleep=sleep,
-        before=lambda current: _check_discharge_power(current, power_kw),
+        before=lambda current: _check_discharge_power(
+            current, power_kw, dc_discharge_power_max(coordinator)
+        ),
         # A charger confirms a change later than the plant.
         settle=True,
         readbacks=3,

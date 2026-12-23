@@ -236,6 +236,7 @@ async def async_get_config_entry_diagnostics(
         "discharge_power_kw": None if dc_mode is None else dc_mode.discharge_power,
         "stop_level": None if dc_setting is None else dc_setting.stop_level,
         "allowed_power_kw": None if dc_setting is None else dc_setting.allowed_power,
+        "rated_power_kw": None if dc_setting is None else dc_setting.rated_power,
         "v2x_enabled": coordinator.v2x_enabled,
         "level_range": coordinator.soc_range,
     }

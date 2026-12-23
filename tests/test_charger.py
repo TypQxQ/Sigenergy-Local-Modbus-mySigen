@@ -44,6 +44,9 @@ class TestParsing(unittest.TestCase):
     def test_setting_v2x_and_range(self):
         setting = api.parse_dc_charge_setting(SETTING)
         self.assertEqual((setting.allowed_power, setting.stop_level), (12.0, 80))
+        self.assertEqual(setting.rated_power, 25.0)
+        for bad in (None, True, "", 0, -1):
+            self.assertIsNone(api.parse_dc_charge_setting({**SETTING, "ratedPower": bad}).rated_power)
         for bad in (None, {}, {"allowedChargePower": True, "vehicleChargingCutoffSoc": 80},
                     {"allowedChargePower": 12}):
             self.assertIsNone(api.parse_dc_charge_setting(bad))
@@ -138,6 +141,7 @@ class _ChargerCoordinator(_Coordinator):
         super().__init__(reads, **kwargs)
         self.session = _ChargerSession(reads, kwargs.get("write_error"))
         self.has_dc_charger, self.soc_range = charger, soc_range
+        self.dc_charge_setting = None
 
     publish_dc_charge_mode = publish_dc_charge_setting = publish_v2x_enabled = (
         _Coordinator.publish_operating_mode
@@ -261,11 +265,16 @@ class TestNoRemoteEmsRule(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "confirmed")
         self.assertEqual([body["allowsDischargePower"] for body in sent], [1.5])
 
-        for reads, kw, text in (
-            ([power(25)], 25.1, "0 to 25"), ([power(25)], -1, "0 to 25"),
-            ([mode(2)], 1.5, "did not report a discharge power"),
+        # The charger's rated power is the limit; 25 kW when it is not reported.
+        small = api.parse_dc_charge_setting({**SETTING, "ratedPower": 12.5})
+        for reads, charger, kw, text in (
+            ([power(10)], small, 12.6, r"0 to 12\.5 kW"),
+            ([power(25)], None, 25.1, "0 to 25 kW"),
+            ([power(25)], None, -1, "0 to 25 kW"),
+            ([mode(2)], None, 1.5, "did not report a discharge power"),
         ):
             coordinator = _ChargerCoordinator({"mode": reads})
+            coordinator.dc_charge_setting = charger
             with self.assertRaisesRegex(control.CommandRefused, text):
                 await control.async_set_dc_discharge_power(
                     coordinator, power_kw=kw, sleep=_no_sleep)

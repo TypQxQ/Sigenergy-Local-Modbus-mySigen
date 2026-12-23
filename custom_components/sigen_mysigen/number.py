@@ -14,7 +14,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import (
-    MAX_DC_DISCHARGE_KW,
     MAX_OVERRIDE_MINUTES,
     MAX_PEAK_SHAVING_KW,
     MAX_POWER_LIMIT_KW,
@@ -30,6 +29,7 @@ from .control import (
     async_set_dc_stop_level,
     async_set_grid_current_limit,
     async_set_peak_shaving,
+    dc_discharge_power_max,
     dc_floor_range,
     dc_stop_range,
 )
@@ -266,14 +266,17 @@ class AcBoostCutoffLevel(_DcLevel):
 
 
 class DcDischargePower(MySigenEntity, NumberEntity):
-    """The most power the car may supply."""
+    """The most power the car may supply, up to the charger's rated power."""
 
     _attr_entity_registry_enabled_default = False
     _attr_native_min_value = 0
-    _attr_native_max_value = MAX_DC_DISCHARGE_KW
     _attr_native_step = 0.1
     _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
     _attr_mode = NumberMode.BOX
+
+    @property
+    def native_max_value(self) -> float:
+        return dc_discharge_power_max(self.coordinator)
 
     @property
     def available(self) -> bool:

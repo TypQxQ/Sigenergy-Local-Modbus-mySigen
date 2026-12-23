@@ -525,8 +525,8 @@ DC_CHARGE_MODES = {"fast_charging": 0, "solar_surplus": 1, "bidirectional": 2}
 # The levels the mySigen app assumes when mySigen leaves an end out.
 DEFAULT_LEVEL_RANGE = (0, 100)
 DEFAULT_FLOOR_RANGE = (20, 100)
-# The most the mySigen app offers for the power the car may supply.
-MAX_DC_DISCHARGE_KW = 25
+# The largest DC charger, for one whose rated power mySigen does not report.
+DEFAULT_DC_RATED_KW = 25.0
 
 
 def _level_range(low: Any, high: Any, default: tuple[int, int]) -> tuple[int, int]:
@@ -613,6 +613,18 @@ class DcChargeSetting:
 
     allowed_power: float
     stop_level: int
+    # The charger's own size (kW); None when mySigen does not report it.
+    rated_power: float | None = None
+
+
+def _positive_kw(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        power = float(value)
+    except (TypeError, ValueError):
+        return None
+    return power if 0 < power < float("inf") else None
 
 
 def parse_dc_charge_setting(data: Any) -> DcChargeSetting | None:
@@ -625,7 +637,9 @@ def parse_dc_charge_setting(data: Any) -> DcChargeSetting | None:
         return None
     if level is None or isinstance(data.get("allowedChargePower"), bool):
         return None
-    return DcChargeSetting(allowed_power=power, stop_level=level)
+    return DcChargeSetting(
+        allowed_power=power, stop_level=level, rated_power=_positive_kw(data.get("ratedPower")),
+    )
 
 
 def parse_v2x_enabled(data: Any) -> bool | None:
