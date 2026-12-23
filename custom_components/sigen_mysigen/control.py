@@ -29,6 +29,7 @@ from .api import (
     GRID_OFF,
     GRID_ON,
     GRID_RETURNING,
+    MAX_DC_DISCHARGE_KW,
     MAX_PEAK_SHAVING_KW,
     OPERATING_MODE_NAMES,
     OPERATING_MODES,
@@ -615,6 +616,38 @@ async def async_set_dc_discharge_floor(
         sleep=sleep,
         # The charger's own limits, from the answer just read.
         before=lambda current: _check_level(level, current.floor_range),
+        # A charger confirms a change later than the plant.
+        settle=True,
+        readbacks=3,
+    )
+
+
+def _check_discharge_power(current: Any, power_kw: float) -> None:
+    if not 0 <= power_kw <= MAX_DC_DISCHARGE_KW:
+        raise CommandRefused(f"The discharge power must be 0 to {MAX_DC_DISCHARGE_KW} kW.")
+    if current.discharge_power is None:
+        raise CommandRefused("mySigen did not report a discharge power. Nothing was sent.")
+
+
+async def async_set_dc_discharge_power(
+    coordinator: Any,
+    *,
+    power_kw: float,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Set the most power the car may supply."""
+    _check_charger(coordinator)
+    return await _change_setting(
+        coordinator,
+        "dc_discharge_power",
+        read=coordinator.session.async_dc_charge_mode,
+        send=lambda current: coordinator.session.async_set_dc_charge_mode(
+            current.body(discharge_power=power_kw)
+        ),
+        expected=lambda current: current.discharge_power == power_kw,
+        publish=coordinator.publish_dc_charge_mode,
+        sleep=sleep,
+        before=lambda current: _check_discharge_power(current, power_kw),
         # A charger confirms a change later than the plant.
         settle=True,
         readbacks=3,

@@ -299,6 +299,9 @@
       "dc_charger_discharge_floor": {
         "name": "Minimum EV charge for V2X (mySigen)"
       },
+      "dc_charger_discharge_power": {
+        "name": "EV discharge power for V2X (mySigen)"
+      },
       "grid_current_limit": {
         "name": "Max grid connection current (mySigen)"
       },

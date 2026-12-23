@@ -299,6 +299,9 @@
       "dc_charger_discharge_floor": {
         "name": "Carga mínima del VE para V2X (mySigen)"
       },
+      "dc_charger_discharge_power": {
+        "name": "Potencia de descarga del VE para V2X (mySigen)"
+      },
       "grid_current_limit": {
         "name": "Corriente máx. de la conexión a red (mySigen)"
       },

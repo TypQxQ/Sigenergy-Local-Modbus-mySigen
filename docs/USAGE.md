@@ -165,6 +165,7 @@ When mySigen lists a DC charger, its sensors appear by themselves. With **Allow 
 | 🔀 | DC charging mode | Dropdown | Charge now at full power, charge on solar surplus only, or charge and let the car supply power (V2X) |
 | 🔝 | DC charge limit | Number, % | Charging stops when the car reaches this charge level |
 | 🔒 | Minimum EV charge for V2X | Number, % | The car stops supplying power at this level, so at least this much stays in the car |
+| 🚙 | EV discharge power for V2X | Number, kW | The most power the car may supply. Set it while the charging mode is the V2X one |
 | 🏠 | Allow power from EV (V2X) | Switch | Allow or block the car powering the home, no Remote EMS needed |
 
 Start and stop charging and the power limits stay in Sigenergy ESS. These settings exist only in mySigen, so they also work while Remote EMS is on. They are read every ten minutes, so a change made in the app can take that long to show. A charger confirms a change a few seconds later than the plant, so a change waits up to about ten seconds for it. A charge level outside what the charger allows is refused; where mySigen gives no limits, 0 to 100 % applies to the charge limit and 20 to 100 % to the V2X minimum, as in the mySigen app.

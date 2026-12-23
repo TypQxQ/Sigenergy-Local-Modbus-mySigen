@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import (
+    MAX_DC_DISCHARGE_KW,
     MAX_OVERRIDE_MINUTES,
     MAX_PEAK_SHAVING_KW,
     MAX_POWER_LIMIT_KW,
@@ -25,6 +26,7 @@ from .control import (
     ac_cutoff_range,
     async_set_ac_boost_cutoff,
     async_set_dc_discharge_floor,
+    async_set_dc_discharge_power,
     async_set_dc_stop_level,
     async_set_grid_current_limit,
     async_set_peak_shaving,
@@ -51,6 +53,7 @@ async def async_setup_entry(
         entities += [
             DcStopChargingAt(coordinator, "dc_charger_stop_charging_at"),
             DcDischargeFloor(coordinator, "dc_charger_discharge_floor"),
+            DcDischargePower(coordinator, "dc_charger_discharge_power"),
         ]
     if coordinator.has_ac_charger:
         entities.append(AcBoostCutoffLevel(coordinator, "ac_charger_boost_cutoff_level"))
@@ -259,4 +262,29 @@ class AcBoostCutoffLevel(_DcLevel):
     async def async_set_native_value(self, value: float) -> None:
         await async_run_setting(self.coordinator, async_set_ac_boost_cutoff(
             self.coordinator, level=int(round(value)),
+        ))
+
+
+class DcDischargePower(MySigenEntity, NumberEntity):
+    """The most power the car may supply."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 0
+    _attr_native_max_value = MAX_DC_DISCHARGE_KW
+    _attr_native_step = 0.1
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_mode = NumberMode.BOX
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> float | None:
+        mode = self.coordinator.dc_charge_mode
+        return mode.discharge_power if mode is not None else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        await async_run_setting(self.coordinator, async_set_dc_discharge_power(
+            self.coordinator, power_kw=round(float(value), 1),
         ))

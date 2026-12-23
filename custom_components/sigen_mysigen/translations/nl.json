@@ -299,6 +299,9 @@
       "dc_charger_discharge_floor": {
         "name": "Minimale EV-lading voor V2X (mySigen)"
       },
+      "dc_charger_discharge_power": {
+        "name": "EV-ontlaadvermogen voor V2X (mySigen)"
+      },
       "grid_current_limit": {
         "name": "Max. stroom van de netaansluiting (mySigen)"
       },

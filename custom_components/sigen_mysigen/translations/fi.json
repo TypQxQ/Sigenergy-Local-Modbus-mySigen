@@ -299,6 +299,9 @@
       "dc_charger_discharge_floor": {
         "name": "Sähköauton vähimmäisvaraus V2X:lle (mySigen)"
       },
+      "dc_charger_discharge_power": {
+        "name": "Sähköauton purkausteho V2X:lle (mySigen)"
+      },
       "grid_current_limit": {
         "name": "Verkkoliitännän enimmäisvirta (mySigen)"
       },

@@ -525,6 +525,8 @@ DC_CHARGE_MODES = {"fast_charging": 0, "solar_surplus": 1, "bidirectional": 2}
 # The levels the mySigen app assumes when mySigen leaves an end out.
 DEFAULT_LEVEL_RANGE = (0, 100)
 DEFAULT_FLOOR_RANGE = (20, 100)
+# The most the mySigen app offers for the power the car may supply.
+MAX_DC_DISCHARGE_KW = 25
 
 
 def _level_range(low: Any, high: Any, default: tuple[int, int]) -> tuple[int, int]:
@@ -570,13 +572,31 @@ class DcChargeMode:
             DEFAULT_FLOOR_RANGE,
         )
 
-    def body(self, mode: str | None = None, discharge_floor: int | None = None) -> dict[str, Any]:
+    @property
+    def discharge_power(self) -> float | None:
+        """The most power (kW) the car may supply."""
+        value = self.raw.get("allowsDischargePower")
+        if isinstance(value, bool):
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    def body(
+        self,
+        mode: str | None = None,
+        discharge_floor: int | None = None,
+        discharge_power: float | None = None,
+    ) -> dict[str, Any]:
         """A change: the mode code plus the read fields, one of them changed."""
         body: dict[str, Any] = {
             key: self.raw[key] for key in _DC_MODE_FIELDS if self.raw.get(key) is not None
         }
         if discharge_floor is not None:
             body["vehicleDischargeCutoffSoc"] = int(discharge_floor)
+        if discharge_power is not None:
+            body["allowsDischargePower"] = discharge_power
         body["chargeMode"] = DC_CHARGE_MODES[mode] if mode else self.raw["chargeMode"]
         return body
 

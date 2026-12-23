@@ -28,6 +28,19 @@ class TestParsing(unittest.TestCase):
         for bad in (None, {}, {"chargeMode": None}, {"chargeMode": True}):
             self.assertIsNone(api.parse_dc_charge_mode(bad))
 
+    def test_discharge_power(self):
+        reported = api.parse_dc_charge_mode({**MODE, "allowsDischargePower": 25})
+        self.assertEqual(reported.discharge_power, 25.0)
+        # Only the power changes; without a new one the read value goes back.
+        self.assertEqual(reported.body(discharge_power=1.5), {
+            "enableFromPack": True, "cutoffSocFromPack": 20, "allowsDischargePower": 1.5,
+            "vehicleDischargeCutoffSoc": 30, "chargeMode": 1})
+        self.assertEqual(reported.body(mode="bidirectional")["allowsDischargePower"], 25)
+        for bad in (None, True, "", "high"):
+            self.assertIsNone(api.parse_dc_charge_mode(
+                {**MODE, "allowsDischargePower": bad}).discharge_power)
+        self.assertIsNone(api.parse_dc_charge_mode(MODE).discharge_power)
+
     def test_setting_v2x_and_range(self):
         setting = api.parse_dc_charge_setting(SETTING)
         self.assertEqual((setting.allowed_power, setting.stop_level), (12.0, 80))
@@ -207,6 +220,7 @@ class TestNoRemoteEmsRule(unittest.IsolatedAsyncioTestCase):
     async def test_charger_changes_take_no_remote_ems_check(self):
         for function in (
             control.async_set_dc_charge_mode, control.async_set_dc_discharge_floor,
+            control.async_set_dc_discharge_power,
             control.async_set_dc_stop_level, control.async_set_v2x_enabled,
         ):
             self.assertNotIn("remote_ems", function.__code__.co_varnames, function.__name__)
@@ -228,6 +242,34 @@ class TestNoRemoteEmsRule(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(control.CommandRefused, "5 to 90"):
             await control.async_set_dc_discharge_floor(coordinator, level=95, sleep=_no_sleep)
         self.assertEqual(coordinator.session.writes, [])
+
+    async def test_the_discharge_power_is_sent_once_and_confirmed(self):
+        def power(kw):
+            return api.parse_dc_charge_mode({**MODE, "chargeMode": 2, "allowsDischargePower": kw})
+
+        sent = []
+        coordinator = _ChargerCoordinator({"mode": [power(25), power(25), power(1.5)]})
+        write = coordinator.session.async_set_dc_charge_mode
+
+        async def record(body):
+            sent.append(body)
+            await write(body)
+
+        coordinator.session.async_set_dc_charge_mode = record
+        result = await control.async_set_dc_discharge_power(
+            coordinator, power_kw=1.5, sleep=_no_sleep)
+        self.assertEqual(result, "confirmed")
+        self.assertEqual([body["allowsDischargePower"] for body in sent], [1.5])
+
+        for reads, kw, text in (
+            ([power(25)], 25.1, "0 to 25"), ([power(25)], -1, "0 to 25"),
+            ([mode(2)], 1.5, "did not report a discharge power"),
+        ):
+            coordinator = _ChargerCoordinator({"mode": reads})
+            with self.assertRaisesRegex(control.CommandRefused, text):
+                await control.async_set_dc_discharge_power(
+                    coordinator, power_kw=kw, sleep=_no_sleep)
+            self.assertEqual(coordinator.session.writes, [])
 
 
 if __name__ == "__main__":
