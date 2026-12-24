@@ -77,14 +77,17 @@ def remote_ems_state(hass: HomeAssistant, plant_entry_id: str) -> str | None:
     return {0: "off", 1: "on"}.get(value)
 
 
-_PLANT_GRID_STATES = {0: "on_grid", 1: "off_grid_auto", 2: "off_grid_manual"}
+# "on_generator" is reported by Sigenergy ESS 2.1.1 and later.
+_PLANT_GRID_STATES = {
+    0: "on_grid", 1: "off_grid_auto", 2: "off_grid_manual", 3: "on_generator",
+}
 
 
 def plant_grid_state(hass: HomeAssistant, plant_entry_id: str) -> str | None:
     """Return the plant's grid connection as the Modbus integration reads it.
 
-    "on_grid", "off_grid_auto" (an outage) or "off_grid_manual"; None when
-    there is no current reading.
+    "on_grid", "off_grid_auto" (an outage), "off_grid_manual" or
+    "on_generator"; None when there is no current reading.
     """
     for entity in er.async_entries_for_config_entry(er.async_get(hass), plant_entry_id):
         if (

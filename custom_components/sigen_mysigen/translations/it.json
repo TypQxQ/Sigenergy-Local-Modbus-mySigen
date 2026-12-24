@@ -117,7 +117,7 @@
         "name": "Forzatura batteria attiva (mySigen)"
       },
       "peak_shaving": {
-        "name": "Riduzione dei picchi (mySigen)"
+        "name": "Riduzione dei picchi attiva (mySigen)"
       },
       "dc_charger_v2x": {
         "name": "Energia dal VE consentita (V2X) (mySigen)"

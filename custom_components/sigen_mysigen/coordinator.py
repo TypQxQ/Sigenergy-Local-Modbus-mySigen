@@ -72,12 +72,12 @@ _LOGGER = logging.getLogger(__name__)
 
 _BACKOFF_START = 30.0
 _BACKOFF_MAX = 900.0
-# Settings that stay until changed are read this often, and only while
-# control is allowed. A change reads them back at once.
+# Settings that stay until changed are read this often; without control only
+# peak shaving, the one shown read-only. A change reads them back at once.
 _SETTINGS_INTERVAL = 600.0
 # How often the station's charger list is read again.
 _CHARGER_RECHECK = 3600.0
-# A failed charger read is tried once more this soon.
+# A failed charger, Storm Watch or smart load read is tried again this soon.
 _CHARGER_RETRY = 60.0
 # How long "no Gateway" is trusted before mySigen is asked again. Long
 # enough not to bother the service, short enough that a Gateway that was
@@ -376,7 +376,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         async with self.command_lock:
             if self.rate_limit_wait:
                 return
-            self._smart_load_read_at = time.monotonic()
+            now = time.monotonic()
+            self._smart_load_read_at = now
             try:
                 self.smart_load_states = await self.session.async_smart_load_states()
             except (MySigenConnectionError, MySigenPermissionError) as err:
@@ -384,6 +385,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 # unavailable rather than as current.
                 _LOGGER.debug("mySigen smart load read failed: %s", err)
                 self.smart_load_states = {}
+                # Without an enabled switch the next read is ten minutes away.
+                self._smart_load_read_at = now - _SETTINGS_INTERVAL + _CHARGER_RETRY
 
     async def _async_read_charger(self) -> None:
         """Read the chargers' settings. A failing read clears its value."""
@@ -550,18 +553,21 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     async def _async_read_settings_locked(self) -> None:
         self._settings_read_at = time.monotonic()
-        if not self.available_modes:
+        if self.allow_control and not self.available_modes:
             try:
                 self.available_modes = await self.session.async_available_modes()
             except (MySigenConnectionError, MySigenPermissionError) as err:
                 _LOGGER.debug("mySigen mode list read failed: %s", err)
-        for name, read in (
-            ("operating_mode", self.session.async_operating_mode),
-            ("battery_export", self.session.async_battery_export),
-            ("peak_shaving", self.session.async_peak_shaving),
-            ("grid_current_limit", self.session.async_grid_current_limit),
-            ("ai_settings", self.session.async_ai_settings),
-        ):
+        reads = [("peak_shaving", self.session.async_peak_shaving)]
+        if self.allow_control:
+            # Shown only by controls, so not asked for without them.
+            reads += [
+                ("operating_mode", self.session.async_operating_mode),
+                ("battery_export", self.session.async_battery_export),
+                ("grid_current_limit", self.session.async_grid_current_limit),
+                ("ai_settings", self.session.async_ai_settings),
+            ]
+        for name, read in reads:
             try:
                 setattr(self, name, await read())
             except (MySigenConnectionError, MySigenPermissionError) as err:
@@ -637,8 +643,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         try:
             status = await self.session.async_override_status()
             gateway = await self._async_gateway()
-            # Settings are read with control off too, so what the app has set
-            # (peak shaving, battery export, operating mode) can be seen.
+            # Also with control off, for the peak shaving schedule.
             if time.monotonic() - self._settings_read_at >= _SETTINGS_INTERVAL:
                 await self._async_read_settings()
             elif self._grid_changing:

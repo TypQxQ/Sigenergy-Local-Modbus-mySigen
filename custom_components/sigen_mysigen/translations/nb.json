@@ -117,7 +117,7 @@
         "name": "Batterioverstyring aktiv (mySigen)"
       },
       "peak_shaving": {
-        "name": "Effekttoppbegrensning (mySigen)"
+        "name": "Effekttoppbegrensning aktiv (mySigen)"
       },
       "dc_charger_v2x": {
         "name": "Strøm fra elbilen tillatt (V2X) (mySigen)"

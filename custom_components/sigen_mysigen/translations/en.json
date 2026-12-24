@@ -117,7 +117,7 @@
         "name": "Battery override active (mySigen)"
       },
       "peak_shaving": {
-        "name": "Peak shaving (mySigen)"
+        "name": "Peak shaving active (mySigen)"
       },
       "dc_charger_v2x": {
         "name": "Power from EV allowed (V2X) (mySigen)"

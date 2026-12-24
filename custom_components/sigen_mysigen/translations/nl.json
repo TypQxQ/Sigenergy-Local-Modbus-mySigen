@@ -117,7 +117,7 @@
         "name": "Batterij-override actief (mySigen)"
       },
       "peak_shaving": {
-        "name": "Piekbegrenzing (mySigen)"
+        "name": "Piekbegrenzing actief (mySigen)"
       },
       "dc_charger_v2x": {
         "name": "Stroom uit EV toegestaan (V2X) (mySigen)"

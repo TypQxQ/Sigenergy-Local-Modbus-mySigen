@@ -806,11 +806,21 @@ async def async_set_ac_battery_boost(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> str:
     """Switch battery boost on or off: the home battery helps charge the car."""
-    return await _change_ac(
-        coordinator, "ac_battery_boost",
-        boost=enabled, expected=lambda current: current.boost is enabled,
-        sleep=sleep, before=_check_boost_reported,
-    )
+    try:
+        return await _change_ac(
+            coordinator, "ac_battery_boost",
+            boost=enabled, expected=lambda current: current.boost is enabled,
+            sleep=sleep, before=_check_boost_reported,
+        )
+    except CommandNotConfirmed as err:
+        # Seen on one charger: accepted in Sigen AI mode, but never applied.
+        mode = coordinator.ac_charge_mode
+        if enabled and mode is not None and mode.mode == "sigen_ai":
+            raise CommandNotConfirmed(
+                f"{err} The charger is in Sigen AI mode, where battery boost may not "
+                "take effect. Choose another AC charging mode and try again."
+            ) from err
+        raise
 
 
 async def async_set_ac_boost_cutoff(

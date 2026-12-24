@@ -206,6 +206,18 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
             await control.async_set_ac_battery_boost(coordinator, enabled=True, sleep=_no_sleep)
         self.assertEqual(coordinator.session.writes, [])
 
+    async def test_boost_not_applied_in_sigen_ai_mode_says_what_to_try(self):
+        # As on pg1261's charger: accepted, but never shown.
+        for code, enabled, hint in ((2, True, True), (0, True, False), (2, False, False)):
+            coordinator = _AcCoordinator([mode_answer(code, boost=not enabled)] * 4)
+            coordinator.ac_charge_mode = api.parse_ac_charge_mode(mode_answer(code))
+            with self.assertRaises(control.CommandNotConfirmed) as caught:
+                await control.async_set_ac_battery_boost(
+                    coordinator, enabled=enabled, sleep=_no_sleep)
+            self.assertEqual("Sigen AI mode" in str(caught.exception), hint)
+            self.assertEqual(len(coordinator.session.writes), 1)
+            self.assertEqual(coordinator.settings, [("ac_battery_boost", "not_confirmed")])
+
     async def test_cutoff_within_range(self):
         coordinator = _AcCoordinator([mode_answer(0, cutoff=70.0), mode_answer(0, cutoff=40.0)])
         await control.async_set_ac_boost_cutoff(coordinator, level=40, sleep=_no_sleep)
