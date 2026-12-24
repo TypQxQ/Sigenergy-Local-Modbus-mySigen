@@ -145,7 +145,7 @@ class TestReadSchedule(unittest.TestCase):
 
     def test_failed_reads_wait_longer_each_time(self):
         self.assertEqual(
-            [api.smart_load_retry_wait(n, start=60.0, longest=600.0) for n in (1, 2, 3, 4, 5, 9999)],
+            [api.read_retry_wait(n, start=60.0, longest=600.0) for n in (1, 2, 3, 4, 5, 9999)],
             [60.0, 120.0, 240.0, 480.0, 600.0, 600.0],
         )
 

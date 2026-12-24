@@ -894,7 +894,7 @@ def smart_load_read_due(
     return now - read_at >= interval
 
 
-def smart_load_retry_wait(failures: int, *, start: float, longest: float) -> float:
+def read_retry_wait(failures: int, *, start: float, longest: float) -> float:
     """How long to wait after this many failed reads in a row.
 
     `start` after the first, then twice as long each time, up to `longest`:

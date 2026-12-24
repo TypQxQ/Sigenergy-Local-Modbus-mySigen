@@ -42,8 +42,8 @@ from .api import (
     OverrideStatus,
     SmartLoad,
     SmartLoadState,
+    read_retry_wait,
     smart_load_read_due,
-    smart_load_retry_wait,
     StormWatch,
     AiSettings,
     normalize_serial,
@@ -78,9 +78,9 @@ _BACKOFF_MAX = 900.0
 _SETTINGS_INTERVAL = 600.0
 # How often the station's charger list is read again.
 _CHARGER_RECHECK = 3600.0
-# A failed charger, Storm Watch or smart load read is tried again this soon.
-# The smart loads then wait twice as long after each further failure.
-_CHARGER_RETRY = 60.0
+# A failed charger, Storm Watch or smart load read is tried again this soon,
+# then after twice as long each time it fails again.
+_READ_RETRY = 60.0
 # How long "no Gateway" is trusted before mySigen is asked again. Long
 # enough not to bother the service, short enough that a Gateway that was
 # added, or an answer that was a temporary error, is picked up the same day.
@@ -108,6 +108,13 @@ class MySigenData:
 
     override: OverrideStatus
     gateway: GatewayReadings | None
+
+
+def _retry_read_at(now: float, failures: int) -> float:
+    """The read time to note after a failed read, so the next one comes early."""
+    return now - _SETTINGS_INTERVAL + read_retry_wait(
+        failures, start=_READ_RETRY, longest=_SETTINGS_INTERVAL,
+    )
 
 
 class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
@@ -168,7 +175,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.ac_supported_modes: frozenset[int] = frozenset()
         self.ac_session_energy: float | None = None
         self._charger_read_at = float("-inf")
-        self._charger_retrying = False
+        # Charger reads in a row in which a value failed.
+        self._charger_failures = 0
         # The charger list is read again this often; a change reloads the entry.
         self._station_reread_at = time.monotonic() + _CHARGER_RECHECK
         self._settings_read_at = float("-inf")
@@ -192,6 +200,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         # until read and after a failed read.
         self.storm_watch: StormWatch | None = None
         self._storm_read_at = float("-inf")
+        self._storm_failures = 0
         # PV string names from the app: what the add-on set is kept here.
         self.pv_name_store = PvNameStore(hass, entry.entry_id, DOMAIN)
         # Inverters whose names were read the last time, with how many names.
@@ -341,11 +350,13 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             self._storm_read_at = now
             try:
                 self.storm_watch = await self.session.async_storm_watch()
+                self._storm_failures = 0
             except (MySigenConnectionError, MySigenPermissionError) as err:
                 # An old "no alert" must not stay on show.
                 _LOGGER.debug("mySigen Storm Watch read failed: %s", err)
                 self.storm_watch = None
-                self._storm_read_at = now - _SETTINGS_INTERVAL + _CHARGER_RETRY
+                self._storm_failures += 1
+                self._storm_read_at = _retry_read_at(now, self._storm_failures)
 
     async def async_update_pv_names(self) -> None:
         """Name the plant's PV string devices as in the app, where allowed.
@@ -392,9 +403,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 self.smart_load_states = {}
                 # Without an enabled switch the next read is ten minutes away.
                 self._smart_load_failures += 1
-                self._smart_load_read_at = now - _SETTINGS_INTERVAL + smart_load_retry_wait(
-                    self._smart_load_failures, start=_CHARGER_RETRY, longest=_SETTINGS_INTERVAL,
-                )
+                self._smart_load_read_at = _retry_read_at(now, self._smart_load_failures)
 
     async def _async_read_charger(self) -> None:
         """Read the chargers' settings. A failing read clears its value."""
@@ -430,10 +439,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                     _LOGGER.debug("mySigen %s read failed: %s", name, err)
                     setattr(self, name, frozenset() if name == "ac_supported_modes" else None)
                     failed = True
-            if failed and not self._charger_retrying:
-                # One early retry, a minute later; then the normal interval.
-                self._charger_read_at = now - _SETTINGS_INTERVAL + _CHARGER_RETRY
-            self._charger_retrying = failed and not self._charger_retrying
+            self._charger_failures = self._charger_failures + 1 if failed else 0
+            if failed:
+                self._charger_read_at = _retry_read_at(now, self._charger_failures)
 
     async def _async_recheck_chargers(self) -> None:
         """Read the station's charger list again; reload when it changed.
