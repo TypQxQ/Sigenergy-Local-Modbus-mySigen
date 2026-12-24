@@ -34,7 +34,11 @@ def _load_diagnostics():
         "homeassistant.loader": {"async_get_integration": None},
         "sigen_mysigen_diag_pkg": {"__path__": []},
         "sigen_mysigen_diag_pkg.api": None,
-        "sigen_mysigen_diag_pkg.link": {"local_inverter_serials": lambda hass, entry: set()},
+        "sigen_mysigen_diag_pkg.link": {
+            "local_inverter_serials": lambda hass, entry: set(),
+            "modbus_plant_values": lambda hass, entry: {},
+        },
+        "sigen_mysigen_diag_pkg.overlap": {"modbus_has_grid_readings": lambda *values: False},
         "sigen_mysigen_diag_pkg.modules": {"SOURCES": ()},
     }
     saved = {name: sys.modules.get(name) for name in stubs}

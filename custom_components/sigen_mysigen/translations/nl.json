@@ -307,7 +307,21 @@
         "name": "Vermogenslimiet van volgende override (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Netlimiet voor piekbegrenzing (mySigen)"
+        "name": "Netlimiet voor piekbegrenzing (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Waarom onbekend",
+            "state": {
+              "not_read_yet": "Nog niet gelezen",
+              "read_failed": "Het lezen uit mySigen is mislukt",
+              "not_allowed": "Het account mag de waarde niet lezen",
+              "not_reported": "mySigen gaf geen waarde door",
+              "no_time_slot": "Het schema heeft geen tijdvak",
+              "several_time_slots": "Het schema heeft meerdere tijdvakken",
+              "limit_not_reported": "Het tijdvak heeft geen limiet"
+            }
+          }
+        }
       },
       "dc_charger_stop_charging_at": {
         "name": "DC-laadlimiet (mySigen)"
@@ -391,7 +405,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Batterijlevering aan het net toestaan (mySigen)"
+        "name": "Batterijlevering aan het net toestaan (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Waarom onbekend",
+            "state": {
+              "not_read_yet": "Nog niet gelezen",
+              "read_failed": "Het lezen uit mySigen is mislukt",
+              "not_allowed": "Het account mag de waarde niet lezen",
+              "not_reported": "mySigen gaf geen waarde door"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Piekbegrenzing (mySigen)"
@@ -428,6 +453,17 @@
     "no_permission": {
       "title": "{name} mag niet lezen van mySigen",
       "description": "mySigen heeft het account ingelogd, maar stond niet toe dat het de batterij-instellingen las. Controleer in de mySigen-app of het systeem met de machtiging View and Edit met het account is gedeeld en laad de verbinding daarna opnieuw."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS heeft nu de sensoren voor netspanning en netstroom van {name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "De dubbele netsensoren verwijderen?",
+            "description": "Sigenergy ESS leest netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:\n\n{sensors}\n\n1. Schakel de gewenste sensoren van Sigenergy ESS in. Ze zijn eerst uitgeschakeld.\n2. Gebruik die in je dashboards en automatiseringen. De geschiedenis wordt niet overgezet.\n3. Verzend dit daarna om de zes mySigen-sensoren te verwijderen.\n\nEr wordt niets verwijderd totdat je dit verzendt."
+          }
+        }
+      }
     }
   },
   "services": {

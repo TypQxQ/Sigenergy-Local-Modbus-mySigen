@@ -54,6 +54,7 @@ from .const import (
 )
 from .commands import async_run_command
 from .coordinator import MySigenCoordinator
+from .grid_sensors import issue_id as grid_sensors_issue_id
 from .link import STATION_MISMATCH, async_link_problem
 from .modules import INFO, ModuleReader, module_identifier
 from .pv_names import PvNameStore, async_restore_pv_names
@@ -395,6 +396,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_restore_pv_names(hass, PvNameStore(hass, entry.entry_id, DOMAIN))
     for key in _ISSUES:
         ir.async_delete_issue(hass, DOMAIN, _issue_id(key, entry))
+    ir.async_delete_issue(hass, DOMAIN, grid_sensors_issue_id(entry))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

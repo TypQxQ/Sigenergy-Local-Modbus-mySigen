@@ -307,7 +307,21 @@
         "name": "Leistungsgrenze der nächsten Übersteuerung (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Netzgrenze der Lastspitzenkappung (mySigen)"
+        "name": "Netzgrenze der Lastspitzenkappung (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Warum unbekannt",
+            "state": {
+              "not_read_yet": "Noch nicht gelesen",
+              "read_failed": "Das Lesen aus mySigen ist fehlgeschlagen",
+              "not_allowed": "Das Konto darf den Wert nicht lesen",
+              "not_reported": "mySigen hat keinen Wert gemeldet",
+              "no_time_slot": "Der Zeitplan hat kein Zeitfenster",
+              "several_time_slots": "Der Zeitplan hat mehrere Zeitfenster",
+              "limit_not_reported": "Das Zeitfenster hat keine Grenze"
+            }
+          }
+        }
       },
       "dc_charger_stop_charging_at": {
         "name": "DC-Ladegrenze (mySigen)"
@@ -391,7 +405,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Batterieeinspeisung ins Netz erlauben (mySigen)"
+        "name": "Batterieeinspeisung ins Netz erlauben (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Warum unbekannt",
+            "state": {
+              "not_read_yet": "Noch nicht gelesen",
+              "read_failed": "Das Lesen aus mySigen ist fehlgeschlagen",
+              "not_allowed": "Das Konto darf den Wert nicht lesen",
+              "not_reported": "mySigen hat keinen Wert gemeldet"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Lastspitzenkappung (mySigen)"
@@ -428,6 +453,17 @@
     "no_permission": {
       "title": "{name} darf nicht von mySigen lesen",
       "description": "mySigen hat das Konto angemeldet, ihm aber nicht erlaubt, die Batterieeinstellungen zu lesen. Prüfe in der mySigen-App, ob das System mit der Berechtigung View and Edit für das Konto freigegeben ist, und lade die Verbindung dann neu."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS hat jetzt die Sensoren für Netzspannung und Netzstrom von {name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Die doppelten Netzsensoren entfernen?",
+            "description": "Sigenergy ESS liest Netzspannung und Netzstrom jeder Phase lokal über Modbus, daher sind diese sechs mySigen-Sensoren doppelt:\n\n{sensors}\n\n1. Aktiviere die gewünschten Sensoren von Sigenergy ESS. Sie sind anfangs deaktiviert.\n2. Verwende sie stattdessen in deinen Dashboards und Automationen. Der Verlauf wird nicht übernommen.\n3. Sende dies danach ab, um die sechs mySigen-Sensoren zu entfernen.\n\nVor dem Absenden wird nichts entfernt."
+          }
+        }
+      }
     }
   },
   "services": {

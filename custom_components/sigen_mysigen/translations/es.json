@@ -307,7 +307,21 @@
         "name": "Límite de potencia del próximo forzado (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Límite de red del recorte de picos (mySigen)"
+        "name": "Límite de red del recorte de picos (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Motivo de desconocido",
+            "state": {
+              "not_read_yet": "Aún no leído",
+              "read_failed": "La lectura de mySigen ha fallado",
+              "not_allowed": "La cuenta no tiene permiso para leerlo",
+              "not_reported": "mySigen no ha indicado ningún valor",
+              "no_time_slot": "La programación no tiene ninguna franja horaria",
+              "several_time_slots": "La programación tiene varias franjas horarias",
+              "limit_not_reported": "La franja horaria no tiene límite"
+            }
+          }
+        }
       },
       "dc_charger_stop_charging_at": {
         "name": "Límite de carga DC (mySigen)"
@@ -391,7 +405,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Permitir exportación de la batería a la red (mySigen)"
+        "name": "Permitir exportación de la batería a la red (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Motivo de desconocido",
+            "state": {
+              "not_read_yet": "Aún no leído",
+              "read_failed": "La lectura de mySigen ha fallado",
+              "not_allowed": "La cuenta no tiene permiso para leerlo",
+              "not_reported": "mySigen no ha indicado ningún valor"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Recorte de picos (mySigen)"
@@ -428,6 +453,17 @@
     "no_permission": {
       "title": "{name} no tiene permiso para leer de mySigen",
       "description": "mySigen inició la sesión de la cuenta, pero no le permitió leer los ajustes de la batería. Comprueba en la aplicación mySigen que el sistema esté compartido con la cuenta con el permiso View and Edit y, después, recarga esta conexión."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS ya tiene los sensores de tensión y corriente de red de {name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Eliminar los sensores de red duplicados?",
+            "description": "Sigenergy ESS lee la tensión y la corriente de red de cada fase localmente por Modbus, así que estos seis sensores de mySigen están duplicados:\n\n{sensors}\n\n1. Activa los sensores de Sigenergy ESS que quieras. Al principio están desactivados.\n2. Úsalos en tus paneles y automatizaciones. El historial no se traslada.\n3. Después envía esto para eliminar los seis sensores de mySigen.\n\nNo se elimina nada hasta que lo envíes."
+          }
+        }
+      }
     }
   },
   "services": {

@@ -5,18 +5,29 @@ Run with Home Assistant Core installed and the repository root on the path:
     PYTHONPATH=. python tests/ha_dependency_smoke.py
 
 It imports every module, builds each config flow form, serializes it the way
-Home Assistant's flow view does, and validates the action schemas. It does
-not start Home Assistant or contact mySigen.
+Home Assistant's flow view does, and validates the action schemas. It also
+hands the six grid sensors over to Sigenergy ESS on real registries, and checks
+that a setting without a value says why. It does not start Home Assistant or
+contact mySigen.
 """
 from __future__ import annotations
 
 import asyncio
 import importlib
 from pathlib import Path
-from types import SimpleNamespace
+import tempfile
+from types import MappingProxyType, SimpleNamespace
 
 import probatio
-from homeassistant.helpers import config_validation as cv
+from homeassistant import loader
+from homeassistant.config_entries import ConfigEntries, ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 
 PACKAGE = "custom_components.sigen_mysigen"
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components/sigen_mysigen"
@@ -35,6 +46,164 @@ def rejects(schema, value):
     except probatio.Invalid:
         return True
     return False
+
+
+def config_entry(domain, entry_id, title, data):
+    return ConfigEntry(
+        domain=domain, entry_id=entry_id, title=title, data=data, options={}, version=1,
+        minor_version=1, source="user", unique_id=entry_id, discovery_keys=MappingProxyType({}),
+        subentries_data=None,
+    )
+
+
+async def check_grid_sensor_handover(hass):
+    """Notice first, removal only when confirmed, and no sensors on a new connection."""
+    const = importlib.import_module(f"{PACKAGE}.const")
+    sensor = importlib.import_module(f"{PACKAGE}.sensor")
+    grid = importlib.import_module(f"{PACKAGE}.grid_sensors")
+    repairs = importlib.import_module(f"{PACKAGE}.repairs")
+    six = set(grid.GRID_SENSORS)
+    registry = er.async_get(hass)
+
+    plant = config_entry("sigen", "01PLANT", "Plant", {})
+    hass.config_entries._entries[plant.entry_id] = plant
+    for key in grid.GRID_SENSORS.values():
+        registry.async_get_or_create(
+            "sensor", "sigen", f"01PLANT_plant_{key}", config_entry=plant,
+            suggested_object_id=f"sigen_{key}",
+            disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+        )
+    values = {
+        key: 230.0 if key.endswith("voltage") else 4.0 for key in grid.GRID_SENSORS.values()
+    }
+    modbus = SimpleNamespace(last_update_success=True, data={"plant": {}})
+    hass.data["sigen"] = {"01PLANT": {"coordinator": modbus}}
+    gateway = SimpleNamespace(
+        values={**{f"voltage_{p}": 231.0 for p in "abc"}, **{f"current_{p}": 4.1 for p in "abc"}},
+        texts={},
+    )
+
+    async def set_up(entry):
+        """Run the sensor platform and register what it adds, as Home Assistant does."""
+        listeners, added = [], []
+        coordinator = SimpleNamespace(
+            hass=hass, config_entry=entry, has_gateway=True, gateway_seen_before=False,
+            has_dc_charger=False, has_ac_charger=False, smart_loads=(),
+            modules=SimpleNamespace(modules=()), data=SimpleNamespace(gateway=gateway),
+            async_add_listener=lambda update: listeners.append(update) or (lambda: None),
+        )
+        entry.runtime_data = coordinator
+        await sensor.async_setup_entry(hass, entry, added.extend)
+        for entity in added:
+            registry.async_get_or_create(
+                "sensor", const.DOMAIN, entity.unique_id, config_entry=entry
+            )
+        return listeners, {entity.unique_id.removeprefix(f"{entry.entry_id}_") for entity in added}
+
+    def new_entry(entry_id):
+        entry = config_entry(const.DOMAIN, entry_id, "My plant", {const.CONF_PLANT_ENTRY_ID: "01PLANT"})
+        hass.config_entries._entries[entry.entry_id] = entry
+        return entry
+
+    def notice(entry):
+        return ir.async_get(hass).async_get_issue(const.DOMAIN, grid.issue_id(entry))
+
+    # Without Modbus readings the six stay, and there is no notice.
+    entry = new_entry("01OLD")
+    listeners, keys = await set_up(entry)
+    assert six <= keys
+    listeners[0]()
+    assert notice(entry) is None
+
+    # The firmware is updated: the notice names all twelve, and nothing goes yet.
+    modbus.data["plant"] = values
+    listeners[0]()
+    issue = notice(entry)
+    assert issue.is_fixable and issue.translation_placeholders["sensors"].count(" → ") == 6
+    assert "sensor.sigen_plant_grid_sensor_phase_a_voltage" in issue.translation_placeholders["sensors"]
+    _, keys = await set_up(entry)
+    assert six <= keys
+
+    # Confirming removes exactly the six, and they do not come back.
+    before = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    fix = await repairs.async_create_fix_flow(hass, issue.issue_id, issue.data)
+    fix.hass, fix.context = hass, {"issue_id": issue.issue_id}
+    fix.flow_id, fix.handler = "fix", const.DOMAIN
+    form = await fix.async_step_init()
+    assert form["type"] == "form" and form["description_placeholders"] == issue.translation_placeholders
+    assert six <= {uid.removeprefix("01OLD_") for uid in before}
+    assert (await fix.async_step_confirm({}))["type"] == "create_entry"
+    after = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert before - after == {f"01OLD_{key}" for key in six}
+    modbus.data["plant"] = {}
+    _, keys = await set_up(entry)
+    assert not six & keys and "gateway_grid_voltage_max_a" in keys
+
+    # A new connection on such a plant never gets them, and shows no notice.
+    modbus.data["plant"] = values
+    entry = new_entry("01NEW")
+    listeners, keys = await set_up(entry)
+    listeners[0]()
+    assert not six & keys and "gateway_model" in keys
+    assert notice(entry) is None
+
+
+async def check_unknown_reasons(hass):
+    """Both settings stay available without a value, so the reason shows."""
+    coordinator_module = importlib.import_module(f"{PACKAGE}.coordinator")
+    switch = importlib.import_module(f"{PACKAGE}.switch")
+    number = importlib.import_module(f"{PACKAGE}.number")
+    api = importlib.import_module(f"{PACKAGE}.api")
+    base = coordinator_module.MySigenCoordinator
+    entry = hass.config_entries.async_get_entry("01OLD")
+
+    answers = {}
+
+    def reader(name):
+        async def read():
+            if isinstance(answers.get(name), Exception):
+                raise answers[name]
+            return answers.get(name)
+        return read
+
+    coordinator = SimpleNamespace(
+        hass=hass, config_entry=entry, last_update_success=True, setting_problems={},
+        battery_export=None, peak_shaving=None, allow_control=True, available_modes={1},
+        allow_grid_disconnect=False,
+        session=SimpleNamespace(**{
+            f"async_{name}": reader(name) for name in (
+                "battery_export", "peak_shaving", "operating_mode", "grid_current_limit",
+                "ai_settings",
+            )
+        }),
+    )
+    coordinator.missing_reason = lambda name: base.missing_reason(coordinator, name)
+    export = switch.BatteryExport(coordinator, "battery_export")
+    limit = number.PeakShavingLimit(coordinator, "peak_shaving_limit")
+
+    def shown():
+        assert export.available and limit.available
+        return tuple(
+            entity.extra_state_attributes.get("unknown_reason") for entity in (export, limit)
+        )
+
+    assert shown() == ("not_read_yet", "not_read_yet")
+    answers.update(
+        battery_export=api.MySigenPermissionError("no"), peak_shaving=api.MySigenConnectionError("x")
+    )
+    await base._async_read_settings_locked(coordinator)
+    assert shown() == ("not_allowed", "read_failed")
+    answers.update(battery_export=None, peak_shaving=api.PeakShaving({"controlMode": 1}))
+    await base._async_read_settings_locked(coordinator)
+    assert shown() == ("not_reported", "no_time_slot")
+    assert export.is_on is None and limit.native_value is None
+    answers.update(
+        battery_export=api.BatteryExport(limited=False, limited_in_effect=False),
+        peak_shaving=api.PeakShaving({"controlMode": 1, "settingList": [{"peakPower": 5}]}),
+    )
+    await base._async_read_settings_locked(coordinator)
+    assert shown() == (None, None)
+    assert export.is_on is True and limit.native_value == 5
 
 
 async def main():
@@ -88,6 +257,19 @@ async def main():
     assert rejects(start, {"mode": "charging", "duration": 60, "power_limit": 0})
     assert addon._CANCEL_SCHEMA({}) == {}
     assert addon._CANCEL_SCHEMA({"config_entry_id": "01ENTRY"}) == {"config_entry_id": "01ENTRY"}
+
+    with tempfile.TemporaryDirectory() as folder:
+        hass = HomeAssistant(folder)
+        loader.async_setup(hass)
+        hass.config_entries = ConfigEntries(hass, {})
+        await hass.config_entries.async_initialize()
+        dr.async_setup(hass)
+        await dr.async_load(hass)
+        await er.async_load(hass)
+        await ir.async_load(hass)
+        await check_grid_sensor_handover(hass)
+        await check_unknown_reasons(hass)
+        await hass.async_stop(force=True)
     print("Add-on imports, forms and action schemas pass on Home Assistant")
 
 

@@ -20,9 +20,15 @@ from .api import (
     MySigenRateLimitError,
     masked_shape,
 )
-from .const import CONF_PLANT_ENTRY_ID, DOMAIN, MODBUS_DOMAIN
-from .link import local_inverter_serials
+from .const import (
+    CONF_GRID_SENSORS_IN_MODBUS,
+    CONF_PLANT_ENTRY_ID,
+    DOMAIN,
+    MODBUS_DOMAIN,
+)
+from .link import local_inverter_serials, modbus_plant_values
 from .modules import SOURCES
+from .overlap import modbus_has_grid_readings
 
 TO_REDACT = {CONF_USERNAME, CONF_PASSWORD}
 
@@ -150,6 +156,12 @@ async def async_get_config_entry_diagnostics(
         "detected": coordinator.has_gateway,
         "readings": sorted(gateway.values) if gateway else None,
         "texts": sorted(gateway.texts) if gateway else None,
+        # Whether the six grid sensors are left to Sigenergy ESS, and whether
+        # its Modbus values match mySigen's right now.
+        "grid_sensors_in_modbus": bool(entry.data.get(CONF_GRID_SENSORS_IN_MODBUS)),
+        "modbus_matches_now": modbus_has_grid_readings(
+            gateway.values, modbus_plant_values(hass, plant_entry_id)
+        ) if gateway else None,
     }
 
     # Structure of the Gateway answer, with every value masked. It is read
@@ -198,6 +210,12 @@ async def async_get_config_entry_diagnostics(
             "strategy": coordinator.ai_settings.strategy,
         },
         "last_setting": coordinator.last_setting,
+        "missing": {
+            name: reason for name in ("battery_export", "peak_shaving")
+            # Battery export is not asked for while control is off.
+            if (name == "peak_shaving" or coordinator.allow_control)
+            and (reason := coordinator.missing_reason(name))
+        },
     }
     watch = coordinator.storm_watch
 

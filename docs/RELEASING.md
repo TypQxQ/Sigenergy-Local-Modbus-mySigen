@@ -4,8 +4,8 @@ The Marketplace installs the dedicated `sigen_mysigen.zip` release asset. Its co
 
 1. Set the manifest version, for example `0.1.0b1`. Keep `hacs.json` configured with `zip_release: true` and `filename: sigen_mysigen.zip`.
 2. Add optional release notes in `docs/releases/<version>.md`. Otherwise GitHub generates the notes.
-3. Merge the release preparation into `main` and wait for the unit tests, Hassfest and the HACS action to pass.
-4. Create and push the matching tag, for example `v.0.1.0b1`, on that exact commit. Do not create a published release manually first.
+3. Open a pull request with the release preparation and wait for the unit tests, Hassfest, the HACS action and the reviews. A stable release is merged into `main` first. A prerelease can be made from the pull request's branch, which is merged when the stable release is ready.
+4. Create and push the matching tag, for example `v.0.1.0b1`, on the exact commit to release. Do not create a published release manually first.
 5. The **Publish installation ZIP** workflow runs the tests, Hassfest and the HACS action, builds and checks the package, uploads it to a draft release, downloads and compares the uploaded bytes, then publishes.
 6. Check the published asset, tag, manifest version and prerelease status. Test installation through the Marketplace.
 

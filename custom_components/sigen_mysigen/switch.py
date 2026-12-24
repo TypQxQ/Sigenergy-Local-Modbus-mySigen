@@ -56,11 +56,9 @@ async def async_setup_entry(
 class BatteryExport(MySigenEntity, SwitchEntity):
     """On: the battery may send energy to the grid. Off: only solar is exported."""
 
+    # Without a value it shows unknown instead of unavailable: Home Assistant
+    # hides the attributes of an unavailable entity, and they hold the reason.
     _attr_entity_registry_enabled_default = False
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.battery_export is not None
 
     @property
     def is_on(self) -> bool | None:
@@ -72,7 +70,9 @@ class BatteryExport(MySigenEntity, SwitchEntity):
         # Whether export is allowed right now; an installer setting can
         # override the owner's.
         export = self.coordinator.battery_export
-        return {"in_effect": export.allowed_in_effect} if export is not None else None
+        if export is None:
+            return {"unknown_reason": self.coordinator.missing_reason("battery_export")}
+        return {"in_effect": export.allowed_in_effect}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await async_run_setting(

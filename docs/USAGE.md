@@ -32,8 +32,8 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 | ✅ | Last override command result | How the last start or stop from Home Assistant ended |
 | ✅ | Last update | When mySigen last answered |
 | | **Gateway** | <sub>only with a Sigenergy Gateway</sub> |
-| ✅ | Gateway grid current phase A, B, C | Load on each main fuse |
-| ✅ | Gateway grid voltage phase A, B, C | Whether the grid is back during a power cut |
+| ✅ | Gateway grid current phase A, B, C | Load on each main fuse. Only where Sigenergy ESS doesn't read it, see [below](#grid-voltage-and-current) |
+| ✅ | Gateway grid voltage phase A, B, C | Whether the grid is back during a power cut. Only where Sigenergy ESS doesn't read it, see [below](#grid-voltage-and-current) |
 | ✅ | Gateway firmware, model | What the Gateway reports about itself |
 | ⬜ | Gateway grid voltage phase A, B, C, 1-min max / min | Highest and lowest voltage in the past minute: short peaks and dips between two readings |
 | ⬜ | Gateway grid phase sequence | Whether the phases are wired in the expected order |
@@ -56,6 +56,16 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 
 > [!NOTE]
 > Grid frequency, grid connection state, power, energy, smart load readings and the charger's own readings are left out on purpose: Sigenergy ESS already has them.
+
+### Grid voltage and current
+
+On plants with Modbus V2.10, Sigenergy ESS 2.1.0 and later reads the grid voltage and current of each phase locally, so the add-on's six sensors are duplicates there. The add-on compares the readings themselves, not the firmware version:
+
+- **You already have the six sensors:** a repair notice under **Settings → System → Repairs** lists each one with the Sigenergy ESS sensor that replaces it. Enable the ones you want (they are disabled at first), change your dashboards and automations, then submit the notice. Only then are the six removed. If you ignore the notice, they stay. History isn't moved.
+- **New connection:** the six aren't added.
+- **Sigenergy ESS has no such readings on your plant:** nothing changes.
+
+The 1-minute max and min, the phase sequence and the generator readings stay in the add-on, because Modbus doesn't have them. To get the six back, delete the connection and add it again on a plant where Sigenergy ESS doesn't read them.
 
 ## 🔋 Battery modules
 
@@ -140,14 +150,30 @@ Unlike overrides, these **stay until you change them back**. Need **Allow batter
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
 | 🧠 | Operating mode | Dropdown | Sigen AI, self-consumption, time of use or full feed-in, as far as your plant offers them. While the plant runs in a mode you can't choose here, such as Remote EMS or a custom profile, that mode is shown; the `mode_code` attribute has mySigen's number for it. Refused while Remote EMS is on. |
-| ↗️ | Allow battery export to grid | Switch | On: the battery may export to the grid. Off: only solar is exported. The `in_effect` attribute shows what applies, as an installer setting can override it. |
+| ↗️ | Allow battery export to grid | Switch | On: the battery may export to the grid. Off: only solar is exported. The `in_effect` attribute shows what applies, as an installer setting can override it. Without a value it shows unknown, and `unknown_reason` says why. |
 | 📉 | Peak shaving | Switch | The battery helps keep grid power under the limit. Needs a time slot in the schedule. |
-| 🎚️ | Peak shaving grid limit | Number, kW | The limit, when the schedule has exactly one time slot. With none or several it shows unknown, and the `time_slots` attribute says how many there are: set up one slot, or change several, in the app. |
+| 🎚️ | Peak shaving grid limit | Number, kW | The limit, when the schedule has exactly one time slot. With none or several it shows unknown, the `time_slots` attribute says how many there are and `unknown_reason` says why: set up one slot, or change several, in the app. |
 | 🎯 | Sigen AI strategy preference | Dropdown | Profit Max, Balanced Energy or Self-use First, as in the app. Only in Sigen AI mode: in any other mode, Remote EMS included, it is unavailable and a change is refused. It never changes the operating mode or vacation mode. |
 | 🏖️ | Sigen AI vacation mode | Switch | Tells Sigen AI you are away, like the vacation mode switch in the app. Only where the app offers it, and only in Sigen AI mode: in any other mode, Remote EMS included, it is unavailable and a change is refused. It never changes the operating mode. |
 | 🔌 | Max grid connection current | Number, A | The most current per phase the plant draws from the grid, as in the app's *Grid Settings*. Unknown while no limit is set. Setting it also switches the limit on; switch it off in the app. It can't go above the installer's limit, shown in the `installer_limit` attribute. |
 
 <sub>Read every ten minutes, so a change made in the app can take that long to appear here.</sub>
+
+### Why a setting is unknown
+
+**Allow battery export to grid** and **Peak shaving grid limit** show *unknown* when they have no value, with the reason in the `unknown_reason` attribute:
+
+| `unknown_reason` | What it means |
+| --- | --- |
+| `not_read_yet` | Home Assistant has just started. It is read at the next update. |
+| `read_failed` | mySigen didn't answer. It is read again within ten minutes. |
+| `not_allowed` | The account may not read it. Share the system with **View and Edit** in the mySigen app. |
+| `not_reported` | mySigen answered without this value. |
+| `no_time_slot` | Limit only: the peak shaving schedule has no time slot. Set one up in the app. |
+| `several_time_slots` | Limit only: the schedule has more than one time slot. Change the limits in the app. |
+| `limit_not_reported` | Limit only: the time slot has no limit. |
+
+They are unavailable only when mySigen can't be reached at all.
 
 ## 🔌 Disconnecting from the grid
 
@@ -280,6 +306,8 @@ Leave it out if you want another mode after Remote EMS.
 | Entities unavailable, Modbus fine | mySigen is unreachable or limiting requests. Wait; Modbus is unaffected. |
 | Repair: *belongs to a different system* | The inverter, sharing or account changed. Reconfigure with an account that has access. |
 | Repair: *not allowed to read* | Share the system with the account with **View and Edit** in the mySigen app. |
+| Repair: *Sigenergy ESS now has the grid voltage and current sensors* | See [Grid voltage and current](#grid-voltage-and-current). |
+| Battery export or the peak shaving grid limit shows *unknown* | The `unknown_reason` attribute says why, see [Why a setting is unknown](#why-a-setting-is-unknown). |
 | A change was refused | The message says why. Nothing was sent. |
 | A confirmed change doesn't show in the app | An app page that was already open shows what it loaded. Leave the page and open it again. |
 | No Storm Watch alert sensor | mySigen shows Storm Watch only in some regions. The sensor appears when it does for your plant. |

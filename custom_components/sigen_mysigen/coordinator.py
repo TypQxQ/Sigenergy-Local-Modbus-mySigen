@@ -164,6 +164,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         # True from a state between on and off until a settled answer arrives,
         # also through answers that could not be read.
         self._grid_following = False
+        # Plant setting -> how its last read ended without a value.
+        self.setting_problems: dict[str, str] = {}
         # DC charger (step E); read whenever mySigen lists a charger.
         self.dc_charge_mode: DcChargeMode | None = None
         self.dc_charge_setting: DcChargeSetting | None = None
@@ -290,6 +292,12 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             "result": result,
             "at": dt_util.utcnow().isoformat(),
         }
+
+    def missing_reason(self, name: str) -> str | None:
+        """Why a plant setting has no value, or None when it has one."""
+        if getattr(self, name) is not None:
+            return None
+        return self.setting_problems.get(name, "not_read_yet")
 
     def read_settings_soon(self) -> None:
         """Read the settings again at the next poll."""
@@ -586,8 +594,13 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         for name, read in reads:
             try:
                 setattr(self, name, await read())
-            except (MySigenConnectionError, MySigenPermissionError) as err:
+                self.setting_problems[name] = "not_reported"
+            except MySigenPermissionError as err:
+                _LOGGER.debug("mySigen %s read not allowed: %s", name, err)
+                self.setting_problems[name] = "not_allowed"
+            except MySigenConnectionError as err:
                 _LOGGER.debug("mySigen %s read failed: %s", name, err)
+                self.setting_problems[name] = "read_failed"
         if self.allow_grid_disconnect:
             await self._async_read_grid_locked()
 

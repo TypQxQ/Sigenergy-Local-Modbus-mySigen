@@ -114,8 +114,10 @@ class PeakShavingLimit(MySigenEntity, NumberEntity):
     """The grid power the plant tries to stay under while peak shaving is on.
 
     The value shows when the schedule has a single time slot, and only then
-    can it be changed. With no slot or several, it shows unknown, the
-    `time_slots` attribute says why, and a change is refused with the reason.
+    can it be changed. Otherwise it shows unknown, the `unknown_reason`
+    attribute says why, and a change is refused with the reason. It is not
+    shown as unavailable then: Home Assistant hides the attributes of an
+    unavailable entity.
     """
 
     _attr_entity_registry_enabled_default = False
@@ -126,18 +128,19 @@ class PeakShavingLimit(MySigenEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
 
     @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.peak_shaving is not None
-
-    @property
     def native_value(self) -> float | None:
         peak = self.coordinator.peak_shaving
         return peak.single_limit if peak is not None else None
 
     @property
-    def extra_state_attributes(self) -> dict[str, int] | None:
+    def extra_state_attributes(self) -> dict[str, int | str | None]:
         peak = self.coordinator.peak_shaving
-        return {"time_slots": len(peak.slots)} if peak is not None else None
+        if peak is None:
+            return {"unknown_reason": self.coordinator.missing_reason("peak_shaving")}
+        attributes: dict[str, int | str | None] = {"time_slots": len(peak.slots)}
+        if problem := peak.single_limit_problem:
+            attributes["unknown_reason"] = problem
+        return attributes
 
     async def async_set_native_value(self, value: float) -> None:
         await async_run_setting(

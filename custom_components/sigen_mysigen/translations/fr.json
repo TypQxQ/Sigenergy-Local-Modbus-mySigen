@@ -307,7 +307,21 @@
         "name": "Limite de puissance du prochain forçage (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Limite réseau de l'écrêtage des pointes (mySigen)"
+        "name": "Limite réseau de l'écrêtage des pointes (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Raison de l'état inconnu",
+            "state": {
+              "not_read_yet": "Pas encore lu",
+              "read_failed": "La lecture depuis mySigen a échoué",
+              "not_allowed": "Le compte n'est pas autorisé à le lire",
+              "not_reported": "mySigen n'a pas indiqué de valeur",
+              "no_time_slot": "Le programme n'a aucun créneau horaire",
+              "several_time_slots": "Le programme a plusieurs créneaux horaires",
+              "limit_not_reported": "Le créneau horaire n'a pas de limite"
+            }
+          }
+        }
       },
       "dc_charger_stop_charging_at": {
         "name": "Limite de charge DC (mySigen)"
@@ -391,7 +405,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Autoriser l'injection de la batterie au réseau (mySigen)"
+        "name": "Autoriser l'injection de la batterie au réseau (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Raison de l'état inconnu",
+            "state": {
+              "not_read_yet": "Pas encore lu",
+              "read_failed": "La lecture depuis mySigen a échoué",
+              "not_allowed": "Le compte n'est pas autorisé à le lire",
+              "not_reported": "mySigen n'a pas indiqué de valeur"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Écrêtage des pointes (mySigen)"
@@ -428,6 +453,17 @@
     "no_permission": {
       "title": "{name} n'est pas autorisé à lire mySigen",
       "description": "mySigen a connecté le compte, mais ne l'a pas autorisé à lire les réglages de la batterie. Vérifiez dans l'application mySigen que le système est partagé avec le compte avec l'autorisation View and Edit, puis rechargez cette connexion."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS dispose maintenant des capteurs de tension et de courant du réseau de {name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Supprimer les capteurs réseau en double ?",
+            "description": "Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :\n\n{sensors}\n\n1. Activez les capteurs Sigenergy ESS souhaités. Ils sont désactivés au départ.\n2. Utilisez-les à la place dans vos tableaux de bord et automatisations. L'historique n'est pas repris.\n3. Validez ensuite pour supprimer les six capteurs mySigen.\n\nRien n'est supprimé avant la validation."
+          }
+        }
+      }
     }
   },
   "services": {

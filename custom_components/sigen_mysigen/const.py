@@ -14,6 +14,11 @@ CONF_PLANT_ENTRY_ID = "plant_entry_id"
 CONF_REGION = "region"
 DEFAULT_REGION = "eu"
 
+# Set in the entry data once Sigenergy ESS provides the grid voltage and current
+# of each phase over Modbus and the add-on's own six sensors are gone.
+CONF_GRID_SENSORS_IN_MODBUS = "grid_sensors_in_modbus"
+ISSUE_GRID_SENSORS = "grid_sensors_in_modbus"
+
 # Seconds between mySigen reads. Stored in the entry options.
 CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_SCAN_INTERVAL = 30

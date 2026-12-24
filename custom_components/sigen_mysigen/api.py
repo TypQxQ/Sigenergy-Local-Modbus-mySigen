@@ -451,6 +451,15 @@ class PeakShaving:
         return _float_or_none(self.slots[0].get("peakPower"))
 
     @property
+    def single_limit_problem(self) -> str | None:
+        """Why there is no single limit to show, or None when there is one."""
+        if not self.slots:
+            return "no_time_slot"
+        if len(self.slots) > 1:
+            return "several_time_slots"
+        return "limit_not_reported" if self.single_limit is None else None
+
+    @property
     def reserved_soc(self) -> float | None:
         """The battery level kept for peak shaving, in %, as the app shows it."""
         return _float_or_none(self.raw.get("shavingSOC"))

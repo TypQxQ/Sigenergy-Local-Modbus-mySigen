@@ -307,7 +307,21 @@
         "name": "Næste overstyrings effektgrænse (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Netgrænse for spidslastbegrænsning (mySigen)"
+        "name": "Netgrænse for spidslastbegrænsning (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Hvorfor ukendt",
+            "state": {
+              "not_read_yet": "Ikke læst endnu",
+              "read_failed": "Læsningen fra mySigen mislykkedes",
+              "not_allowed": "Kontoen må ikke læse værdien",
+              "not_reported": "mySigen angav ingen værdi",
+              "no_time_slot": "Planen har intet tidsrum",
+              "several_time_slots": "Planen har flere tidsrum",
+              "limit_not_reported": "Tidsrummet har ingen grænse"
+            }
+          }
+        }
       },
       "dc_charger_stop_charging_at": {
         "name": "DC-laderens ladegrænse (mySigen)"
@@ -391,7 +405,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Tillad batterieksport til nettet (mySigen)"
+        "name": "Tillad batterieksport til nettet (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Hvorfor ukendt",
+            "state": {
+              "not_read_yet": "Ikke læst endnu",
+              "read_failed": "Læsningen fra mySigen mislykkedes",
+              "not_allowed": "Kontoen må ikke læse værdien",
+              "not_reported": "mySigen angav ingen værdi"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Spidslastbegrænsning (mySigen)"
@@ -428,6 +453,17 @@
     "no_permission": {
       "title": "{name} må ikke læse fra mySigen",
       "description": "mySigen loggede kontoen ind, men lod den ikke læse batteriindstillingerne. Kontrollér i mySigen-appen, at systemet er delt med kontoen med rettigheden View and Edit, og genindlæs derefter forbindelsen."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS har nu sensorerne for netspænding og netstrøm for {name}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Fjern de dobbelte netsensorer?",
+            "description": "Sigenergy ESS læser netspænding og netstrøm pr. fase lokalt via Modbus, så disse seks mySigen-sensorer er dubletter:\n\n{sensors}\n\n1. Aktivér de Sigenergy ESS-sensorer, du vil have. De er deaktiveret fra starten.\n2. Brug dem i dine dashboards og automatiseringer i stedet. Historikken flyttes ikke.\n3. Indsend derefter dette for at fjerne de seks mySigen-sensorer.\n\nIntet fjernes, før du indsender."
+          }
+        }
+      }
     }
   },
   "services": {

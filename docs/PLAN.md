@@ -7,10 +7,10 @@
 **What works today, what needs your help, and what comes next.**
 
 ![Working and tested](https://img.shields.io/badge/working_%26_tested-8-2ea44f?style=for-the-badge)
-![Needs testers](https://img.shields.io/badge/needs_testers-9-f0a500?style=for-the-badge)
+![Needs testers](https://img.shields.io/badge/needs_testers-10-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
-<sub>Updated 24 December 2026 · version 0.1.2b3</sub>
+<sub>Updated 24 December 2026 · version 0.2.0b1</sub>
 
 </div>
 
@@ -24,7 +24,7 @@
 | ⚙️ | **Operating mode** | Sigen AI, self-consumption, time of use, or full feed-in |
 | ↗️ | **Battery export** | Allow or block the battery sending power to the grid |
 | 📉 | **Peak shaving** | On or off, the grid limit to stay under, and the whole schedule read-only |
-| 📈 | **Gateway readings** | Grid voltage and current per phase, peaks and dips, phase order |
+| 📈 | **Gateway readings** | Voltage peaks and dips, phase order; grid voltage and current per phase where Sigenergy ESS doesn't read them |
 | 🔋 | **Battery modules** | Charge level, power, cell temperature and voltage, lifetime discharge, model and rated capacity per module |
 | 🔌 | **Disconnect from the grid** | Off the grid and back on again, with a Gateway |
 | 🌍 | **Eleven languages** | Following the plant's entity name language |
@@ -42,6 +42,7 @@
 | 🏖️ | **Sigen AI vacation mode** | A switch, as in the app; switched on one plant only |
 | 🌪️ | **Storm Watch** | An alert sensor; no plant with Storm Watch has been read yet |
 | ☀️ | **PV string names** | The app's names on the PV string devices; tried on one plant only |
+| 🔁 | **Grid sensors handed to Sigenergy ESS** | New in 0.2.0 Beta 1: a repair notice where Modbus V2.10 has the same readings; not yet seen on a real plant |
 | 🗺️ | **Other systems** | Other regions, models, firmware, and systems without a Gateway |
 | 🗣️ | **Translations** | Nine of the eleven languages need a native speaker |
 
@@ -50,7 +51,7 @@
 
 ## 📋 Planned
 
-Per-phase Gateway grid voltage and current will be removed in 0.2.0 on plants where Sigenergy ESS reads them over Modbus V2.10, after a notice in Home Assistant. Session duration and per-phase charger values are not in mySigen's answers.
+Session duration and per-phase charger values are not in mySigen's answers.
 
 ## 💭 Not planned yet
 
