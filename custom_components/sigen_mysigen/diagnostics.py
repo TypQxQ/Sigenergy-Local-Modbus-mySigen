@@ -194,6 +194,7 @@ async def async_get_config_entry_diagnostics(
         "peak_shaving": None if peak is None else {
             "enabled": peak.enabled, "time_slots": len(peak.slots),
             "single_limit_kw": peak.single_limit,
+            "unknown_reason": peak.single_limit_problem,
         },
         "grid_connection": None if grid is None else {
             "state": grid.state, "offered": grid.offered,
