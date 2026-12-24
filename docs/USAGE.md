@@ -52,7 +52,7 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 | | **Storm Watch** | <sub>only where mySigen shows Storm Watch for your plant</sub> |
 | ✅ | Storm Watch alert | On while Storm Watch lists a weather alert that hasn't ended. Storm Watch then charges the battery full and holds it there. The attributes show the `weather`, when charging starts (`charging_start`), the weather's `onset` and the alert's `end`, whether the battery is `charged_full`, and whether Storm Watch is switched on (`storm_watch_enabled`). Read every ten minutes. |
 | | **Peak shaving** | <sub>read-only, also with control off</sub> |
-| ✅ | Peak shaving | On when peak shaving is switched on in the app. The attributes show the `reserved_soc` (%), how many `time_slots` there are, and each slot in `slots`: its `days` (mySigen's day numbers 1 to 7), `start`, `end` and grid limit `limit_kw`. Read every ten minutes. To change it, see [Settings that stay](#️-settings-that-stay). |
+| ✅ | Peak shaving active | On when peak shaving is switched on in the app. The attributes show the `reserved_soc` (%), how many `time_slots` there are, and each slot in `slots`: its `days` (mySigen's day numbers 1 to 7), `start`, `end` and grid limit `limit_kw`. Read every ten minutes. To change it, see [Settings that stay](#️-settings-that-stay). |
 
 > [!NOTE]
 > Grid frequency, grid connection state, power, energy, smart load readings and the charger's own readings are left out on purpose: Sigenergy ESS already has them.
@@ -113,6 +113,10 @@ data:
 ```
 
 Stop it with the action `sigen_mysigen.cancel_battery_override`. The keys are the same in every language, and a failed action raises an error your automation can catch.
+
+### Stored power limits
+
+Sigenergy ESS 2.1 has a switch **Apply ESS and PV limits in all EMS modes**. According to Sigenergy's Modbus document, the battery charging and discharging limits stored in Sigenergy ESS then apply in every mode, so they may also hold back an override. If an override runs slower than you asked, check that switch and those limits. This combination has not been tested yet.
 
 ### What you'll see
 
@@ -191,7 +195,7 @@ When mySigen lists an AC charger, its sensors appear by themselves. With **Allow
 Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode and battery boost exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes the levels mySigen allows for the plant, as in the app, or 0 to 100 % when it reports none. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
 
 > [!NOTE]
-> **Built from two chargers' readings, not tried yet.** The modes and battery boost read correctly on two plants with a Sigen AC Charger. A change is sent the way the app sends it, but no change from Home Assistant has been tried on a real charger. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes and the cut-off have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## 💡 Smart loads
 
@@ -241,6 +245,25 @@ While Remote EMS is on in Sigenergy ESS, an external controller is in charge of 
 | Refused | Still works |
 | --- | --- |
 | Battery overrides, operating mode, Sigen AI strategy and vacation mode (these need Sigen AI mode) | Battery export, peak shaving and max grid connection current: mySigen-only settings that Modbus can't change. Also disconnecting from the grid (with its own checks), the DC and AC charger settings, and smart loads |
+
+Turning Remote EMS off can leave the plant in self-consumption instead of the mode it had before. This automation brings Sigen AI back. Enable **Operating mode** first, and replace both entity IDs with your own:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: switch.your_remote_ems_switch
+    from: "on"
+    to: "off"
+    for: "00:00:30"
+actions:
+  - action: select.select_option
+    target:
+      entity_id: select.your_operating_mode_mysigen
+    data:
+      option: sigen_ai
+```
+
+Leave it out if you want another mode after Remote EMS.
 
 ## ⚠️ Limitations
 
