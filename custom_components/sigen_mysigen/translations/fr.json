@@ -116,6 +116,9 @@
       "battery_override": {
         "name": "Forçage de la batterie actif (mySigen)"
       },
+      "peak_shaving": {
+        "name": "Écrêtage des pointes actif (mySigen)"
+      },
       "dc_charger_v2x": {
         "name": "Énergie du VE autorisée (V2X) (mySigen)"
       },
@@ -124,6 +127,9 @@
       },
       "ac_charger_battery_boost": {
         "name": "Boost batterie de la borne AC (mySigen)"
+      },
+      "dc_charger_battery_boost": {
+        "name": "Boost batterie DC (mySigen)"
       }
     },
     "sensor": {
@@ -281,6 +287,16 @@
       },
       "ac_charger_boost_cutoff": {
         "name": "Seuil actuel du boost batterie de la borne AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff": {
+        "name": "Seuil du boost batterie DC actuel (mySigen)"
+      },
+      "smart_load_mode": {
+        "name": "Mode actuel de la charge intelligente {load} (mySigen)",
+        "state": {
+          "auto": "Automatique",
+          "manual": "Manuel"
+        }
       }
     },
     "number": {
@@ -304,6 +320,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Seuil du boost batterie de la borne AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff_level": {
+        "name": "Seuil du boost batterie DC (mySigen)"
       }
     },
     "select": {
@@ -353,6 +372,13 @@
           "solar_surplus": "Charger uniquement avec le surplus solaire",
           "sigen_ai": "Laisser Sigen AI décider"
         }
+      },
+      "smart_load_mode_select": {
+        "name": "Mode de pilotage de la charge intelligente {load} (mySigen)",
+        "state": {
+          "auto": "Automatique",
+          "manual": "Manuel"
+        }
       }
     },
     "button": {
@@ -384,6 +410,9 @@
       },
       "ac_charger_allow_battery_boost": {
         "name": "Autoriser le boost batterie de la borne AC (mySigen)"
+      },
+      "dc_charger_allow_battery_boost": {
+        "name": "Autoriser le boost batterie DC (mySigen)"
       }
     }
   },

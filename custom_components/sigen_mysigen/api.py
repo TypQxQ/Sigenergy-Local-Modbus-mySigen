@@ -100,8 +100,8 @@ _GRID_CURRENT_PATH = "device/energy-profile/parallel/off/grid/{station_id}"
 _GRID_CURRENT_WRITE_PATH = "device/energy-profile/parallel/off/grid"
 _GRID_STATUS_PATH = "device/gateway/gateway-status"
 _GRID_WRITE_PATH = "device/gateway/ongrid-state/update"
-# DC charger (step E). Taken from the solidfox clients; not yet read on a
-# system with a charger.
+# DC charger (step E). Taken from the solidfox clients and read on real
+# chargers, battery boost included.
 _DC_MODE_PATH = "device/charge/mode/dc"
 _DC_SETTING_PATH = "device/dcevse/charge/setting"
 # AC charger. The mode answer and its codes were read on two plants with a
@@ -114,12 +114,18 @@ _AC_SUPPORT_PATH = "device/charge/mode/support/mode"
 _AC_LIVE_PATH = "device/acevse/charge/realtime"
 _DC_V2X_PATH = "device/station-v2x/select"
 _DC_V2X_WRITE_PATH = "device/station-v2x/open-close"
+# The levels the mySigen app allows on its charger pages, for the station; it
+# limits the battery boost cut-off of both chargers to this range.
 _SOC_RANGE_PATH = "device/charge/mode/soc/range"
 # Smart loads on the SigenStor's and the Gateway's own ports. Captured from
 # the mySigen web app on a real plant while a load was switched off and on.
 _SMART_LOAD_LIST_PATH = "third-party-device/tp-device/manage/card/static-info"
 _SMART_LOAD_STATE_PATH = "third-party-device/tp-device/manage/card/dynamic-info"
 _SMART_LOAD_SWITCH_PATH = "third-party-device/tp-device/smart-loads/control-mode/manual/switch"
+# Sets Auto (0) or Manual (1), with the values in the query string. As
+# captured from the mySigen web app (aus region): note the "device/" prefix,
+# unlike the switch path above. A GET on the same path reads the mode.
+_SMART_LOAD_MODE_PATH = "device/tp-device/smart-loads/control-mode"
 # Sigen AI settings: vacation mode and the strategy preference. Read from a
 # real plant. Both changes were captured from the mySigen web app: vacation
 # mode on and off, and each strategy in turn. Each left the other, and the
@@ -358,6 +364,15 @@ def _int_or_none(value: Any) -> int | None:
         return None
 
 
+def _float_or_none(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def parse_available_modes(data: Any) -> frozenset[int]:
     rows = data.get("defaultWorkingModes") if isinstance(data, dict) else None
     if not isinstance(rows, list):
@@ -433,10 +448,32 @@ class PeakShaving:
         """The limit when the schedule has exactly one time slot."""
         if len(self.slots) != 1:
             return None
-        try:
-            return float(self.slots[0].get("peakPower"))
-        except (TypeError, ValueError):
-            return None
+        return _float_or_none(self.slots[0].get("peakPower"))
+
+    @property
+    def reserved_soc(self) -> float | None:
+        """The battery level kept for peak shaving, in %, as the app shows it."""
+        return _float_or_none(self.raw.get("shavingSOC"))
+
+    def slot_summaries(self) -> list[dict[str, Any]]:
+        """Each time slot as the app shows it: days, start, end and limit.
+
+        Days are mySigen's own numbers as listed in the slot ("1,2,...,7").
+        """
+        summaries = []
+        for row in self.slots:
+            days = [
+                day for part in str(row.get("whichDay") or "").split(",")
+                if (day := _int_or_none(part)) is not None
+            ]
+            start, end = row.get("startTime"), row.get("endTime")
+            summaries.append({
+                "days": days,
+                "start": start if isinstance(start, str) else None,
+                "end": end if isinstance(end, str) else None,
+                "limit_kw": _float_or_none(row.get("peakPower")),
+            })
+        return summaries
 
     def with_enabled(self, enabled: bool) -> dict[str, Any]:
         return {**self.raw, "controlMode": 1 if enabled else 0}
@@ -536,6 +573,57 @@ def _level_range(low: Any, high: Any, default: tuple[int, int]) -> tuple[int, in
     if not 0 <= low_value < high_value <= 100:
         return default
     return low_value, high_value
+
+
+def _flag(value: Any) -> bool | None:
+    """A switch mySigen gives as true/false or 1/0; None for anything else."""
+    if isinstance(value, bool):
+        return value
+    return {0: False, 1: True}.get(_int_or_none(value))
+
+
+@dataclass(frozen=True)
+class _ChargerSettings:
+    """The charging settings object the app shares between the AC and DC charger.
+
+    `device/charge/mode/ac` and `device/charge/mode/dc` answer, and take, the
+    same object; the mySigen app reads and writes both in one function. The
+    app ignores the object's `socLowerLimit` and `socUpperLimit`: it limits
+    the battery boost cut-off to `device/charge/mode/soc/range` instead.
+    """
+
+    raw: dict[str, Any]
+
+    @property
+    def boost(self) -> bool | None:
+        """Battery boost: the home battery helps charge the car."""
+        return _flag(self.raw.get("enableFromPack"))
+
+    @property
+    def boost_cutoff(self) -> int | None:
+        """The home battery level at which battery boost stops."""
+        value = self.raw.get("cutoffSocFromPack")
+        if isinstance(value, bool):
+            return None
+        try:
+            level = round(float(value))
+        except (TypeError, ValueError):
+            return None
+        return level if 0 <= level <= 100 else None
+
+    def _set_boost(
+        self, body: dict[str, Any], boost: bool | None, boost_cutoff: int | None
+    ) -> None:
+        if boost is not None:
+            # In the form mySigen gave it.
+            body["enableFromPack"] = (
+                int(boost) if isinstance(self.raw.get("enableFromPack"), int)
+                and not isinstance(self.raw.get("enableFromPack"), bool) else boost
+            )
+        if boost_cutoff is not None:
+            body["cutoffSocFromPack"] = float(boost_cutoff)
+
+
 # Fields the app sends back with a mode change; written as they were read.
 _DC_MODE_FIELDS = (
     "enableFromPack", "cutoffSocFromPack", "allowsDischargePower", "vehicleDischargeCutoffSoc",
@@ -543,10 +631,8 @@ _DC_MODE_FIELDS = (
 
 
 @dataclass(frozen=True)
-class DcChargeMode:
-    """The DC charger's mode and the settings that go with it."""
-
-    raw: dict[str, Any]
+class DcChargeMode(_ChargerSettings):
+    """The DC charger's mode, battery boost and V2X settings."""
 
     @property
     def mode(self) -> str | None:
@@ -570,13 +656,20 @@ class DcChargeMode:
             DEFAULT_FLOOR_RANGE,
         )
 
-    def body(self, mode: str | None = None, discharge_floor: int | None = None) -> dict[str, Any]:
+    def body(
+        self,
+        mode: str | None = None,
+        discharge_floor: int | None = None,
+        boost: bool | None = None,
+        boost_cutoff: int | None = None,
+    ) -> dict[str, Any]:
         """A change: the mode code plus the read fields, one of them changed."""
         body: dict[str, Any] = {
             key: self.raw[key] for key in _DC_MODE_FIELDS if self.raw.get(key) is not None
         }
         if discharge_floor is not None:
             body["vehicleDischargeCutoffSoc"] = int(discharge_floor)
+        self._set_boost(body, boost, boost_cutoff)
         body["chargeMode"] = DC_CHARGE_MODES[mode] if mode else self.raw["chargeMode"]
         return body
 
@@ -628,47 +721,14 @@ _AC_MODE_FIELDS = (
 )
 
 
-def _flag(value: Any) -> bool | None:
-    """A switch mySigen gives as true/false or 1/0; None for anything else."""
-    if isinstance(value, bool):
-        return value
-    return {0: False, 1: True}.get(_int_or_none(value))
-
-
 @dataclass(frozen=True)
-class AcChargeMode:
+class AcChargeMode(_ChargerSettings):
     """The AC charger's mode and battery boost, from `device/charge/mode/ac`."""
-
-    raw: dict[str, Any]
 
     @property
     def mode(self) -> str | None:
         code = _int_or_none(self.raw.get("chargeMode"))
         return next((name for name, value in AC_CHARGE_MODES.items() if value == code), None)
-
-    @property
-    def boost(self) -> bool | None:
-        """Battery boost: the home battery helps charge the car."""
-        return _flag(self.raw.get("enableFromPack"))
-
-    @property
-    def boost_cutoff(self) -> int | None:
-        """The home battery level at which battery boost stops."""
-        value = self.raw.get("cutoffSocFromPack")
-        if isinstance(value, bool):
-            return None
-        try:
-            level = round(float(value))
-        except (TypeError, ValueError):
-            return None
-        return level if 0 <= level <= 100 else None
-
-    @property
-    def cutoff_range(self) -> tuple[int, int]:
-        """The levels the cut-off may take; 0 to 100 % when not reported."""
-        return _level_range(
-            self.raw.get("socLowerLimit"), self.raw.get("socUpperLimit"), DEFAULT_LEVEL_RANGE
-        )
 
     def body(
         self,
@@ -680,14 +740,7 @@ class AcChargeMode:
         body = {key: self.raw[key] for key in _AC_MODE_FIELDS if key in self.raw}
         if mode is not None:
             body["chargeMode"] = AC_CHARGE_MODES[mode]
-        if boost is not None:
-            # In the form mySigen gave it.
-            body["enableFromPack"] = (
-                int(boost) if isinstance(self.raw.get("enableFromPack"), int)
-                and not isinstance(self.raw.get("enableFromPack"), bool) else boost
-            )
-        if boost_cutoff is not None:
-            body["cutoffSocFromPack"] = float(boost_cutoff)
+        self._set_boost(body, boost, boost_cutoff)
         return body
 
 
@@ -749,6 +802,8 @@ SMART_LOAD_TYPE = 11
 SMART_LOAD_HOSTS = {2: "sigenstor", 8: "gateway"}
 # The mySigen app shows the on/off switch only in this operation mode.
 SMART_LOAD_MANUAL = 1
+# mySigen decides when the load runs.
+SMART_LOAD_AUTO = 0
 
 
 @dataclass(frozen=True)
@@ -773,6 +828,80 @@ class SmartLoadState:
     @property
     def manual(self) -> bool:
         return self.operation_mode == SMART_LOAD_MANUAL
+
+
+# The control modes mySigen reports for a smart load, by code. Any other code
+# (for example a load Sigen AI runs) has no name: it is shown as unknown,
+# with the raw code in the attributes, and never switched to or from.
+SMART_LOAD_MODE_NAMES: dict[int, str] = {SMART_LOAD_AUTO: "auto", SMART_LOAD_MANUAL: "manual"}
+
+
+def smart_load_mode_name(code: int | None) -> str | None:
+    """The mode's name, or None for a code with no name."""
+    return SMART_LOAD_MODE_NAMES.get(code) if code is not None else None
+
+
+def smart_load_mode_attributes(load: SmartLoad, state: SmartLoadState) -> dict[str, Any]:
+    """What the mode sensor shows beside the mode itself."""
+    return {
+        "port": load.path,
+        "attached_to": load.host,
+        "switched_on": state.on,
+        "mode_code": state.operation_mode,
+    }
+
+
+def smart_load_unique_keys(loads: tuple[SmartLoad, ...]) -> set[str]:
+    """The unique ID endings of every entity the listed loads get.
+
+    Setup removes smart load entities whose load mySigen no longer lists, by
+    their shared "smart_load_" prefix, so every kind must be named here.
+    """
+    return {
+        key
+        for load in loads
+        for key in (
+            f"smart_load_{load.load_id}",
+            f"smart_load_mode_{load.load_id}",
+            f"smart_load_mode_select_{load.load_id}",
+        )
+    }
+
+
+def smart_load_read_due(
+    *,
+    allow_control: bool,
+    loads: tuple[SmartLoad, ...],
+    watched: set[int],
+    shown: set[str],
+    now: float,
+    read_at: float,
+    interval: float,
+) -> bool:
+    """Whether this poll reads the smart loads' states.
+
+    At every poll while control is on and a switch is enabled (`watched`),
+    so a switch shows changes made in the app quickly. Every `interval`
+    seconds while only a mode sensor is enabled (`shown`). Not at all while
+    neither is, so nobody pays for a read they don't see.
+    """
+    if not loads:
+        return False
+    if allow_control and watched:
+        return True
+    if not shown:
+        return False
+    return now - read_at >= interval
+
+
+def read_retry_wait(failures: int, *, start: float, longest: float) -> float:
+    """How long to wait after this many failed reads in a row.
+
+    `start` after the first, then twice as long each time, up to `longest`:
+    a passing fault clears soon and a lasting one is not asked about often.
+    """
+    # The exponent is capped so a long outage cannot overflow.
+    return min(longest, start * 2 ** min(max(failures, 1) - 1, 16))
 
 
 def parse_device_kinds(data: Any) -> dict[str, int]:
@@ -1922,11 +2051,18 @@ class MySigenSession:
         return parse_smart_loads(data, self.device_kinds)
 
     async def async_smart_load_states(self) -> dict[int, SmartLoadState]:
-        """Every listed load's switch and operation mode, by load id."""
-        return parse_smart_load_states(await self._async_get(
+        """Every listed load's switch and operation mode, by load id.
+
+        An answer that is not a list raises, so it is retried like any other
+        failed read.
+        """
+        data = await self._async_get(
             "smart load states", _SMART_LOAD_STATE_PATH,
             {"stationId": await self.async_station_id()},
-        ))
+        )
+        if not isinstance(data, list):
+            raise MySigenConnectionError("smart load states: the answer is not a list")
+        return parse_smart_load_states(data)
 
     async def async_set_smart_load(self, path: int, on: bool) -> None:
         """Switch the smart load on one port on or off. Sent once.
@@ -1943,6 +2079,24 @@ class MySigenSession:
                 "stationId": str(await self._async_station_number()),
                 "loadPath": str(int(path)),
                 "manualSwitch": "1" if on else "0",
+            },
+        )
+
+    async def async_set_smart_load_mode(self, path: int, manual: bool) -> None:
+        """Set the smart load on one port to Manual or Auto. Sent once.
+
+        A PATCH with the values in the query string and no body, like the
+        switch.
+        """
+        await self._async_put(
+            "smart load mode",
+            _SMART_LOAD_MODE_PATH,
+            None,
+            method="PATCH",
+            params={
+                "stationId": str(await self._async_station_number()),
+                "loadPath": str(int(path)),
+                "controlMode": "1" if manual else "0",
             },
         )
 

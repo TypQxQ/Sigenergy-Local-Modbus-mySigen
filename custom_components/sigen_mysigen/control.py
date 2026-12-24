@@ -39,6 +39,9 @@ from .api import (
     MySigenRateLimitError,
     MySigenUnknownOutcome,
     OverrideStatus,
+    SMART_LOAD_AUTO,
+    SMART_LOAD_MANUAL,
+    smart_load_mode_name,
 )
 
 RESULT_CONFIRMED = "confirmed"
@@ -571,6 +574,15 @@ def dc_floor_range(coordinator: Any) -> tuple[int, int]:
     return mode.floor_range if mode is not None else DEFAULT_FLOOR_RANGE
 
 
+def boost_cutoff_range(coordinator: Any) -> tuple[int, int]:
+    """The levels a battery boost cut-off may take; 0 to 100 % when not reported.
+
+    The mySigen app limits both chargers' cut-off to the station's
+    `device/charge/mode/soc/range`, not to limits in the mode answer.
+    """
+    return coordinator.soc_range or DEFAULT_LEVEL_RANGE
+
+
 async def async_set_dc_charge_mode(
     coordinator: Any,
     *,
@@ -615,6 +627,69 @@ async def async_set_dc_discharge_floor(
         sleep=sleep,
         # The charger's own limits, from the answer just read.
         before=lambda current: _check_level(level, current.floor_range),
+        # A charger confirms a change later than the plant.
+        settle=True,
+        readbacks=3,
+    )
+
+
+def _check_boost_reported(current: Any) -> None:
+    if current.boost is None:
+        raise CommandRefused(
+            "mySigen did not report whether battery boost is on. Nothing was sent."
+        )
+
+
+def _check_cutoff(level: int, coordinator: Any) -> None:
+    low, high = boost_cutoff_range(coordinator)
+    if not low <= level <= high:
+        raise CommandRefused(f"The battery boost cut-off must be {low} to {high} %.")
+
+
+async def async_set_dc_battery_boost(
+    coordinator: Any,
+    *,
+    enabled: bool,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Switch DC battery boost on or off: the home battery helps charge the car."""
+    _check_charger(coordinator)
+    return await _change_setting(
+        coordinator,
+        "dc_battery_boost",
+        read=coordinator.session.async_dc_charge_mode,
+        send=lambda current: coordinator.session.async_set_dc_charge_mode(
+            current.body(boost=enabled)
+        ),
+        expected=lambda current: current.boost is enabled,
+        publish=coordinator.publish_dc_charge_mode,
+        sleep=sleep,
+        before=_check_boost_reported,
+        # A charger confirms a change later than the plant.
+        settle=True,
+        readbacks=3,
+    )
+
+
+async def async_set_dc_boost_cutoff(
+    coordinator: Any,
+    *,
+    level: int,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Set the home battery level at which DC battery boost stops."""
+    _check_charger(coordinator)
+    _check_cutoff(level, coordinator)
+    return await _change_setting(
+        coordinator,
+        "dc_boost_cutoff",
+        read=coordinator.session.async_dc_charge_mode,
+        send=lambda current: coordinator.session.async_set_dc_charge_mode(
+            current.body(boost_cutoff=level)
+        ),
+        expected=lambda current: current.boost_cutoff == level,
+        publish=coordinator.publish_dc_charge_mode,
+        sleep=sleep,
         # A charger confirms a change later than the plant.
         settle=True,
         readbacks=3,
@@ -669,12 +744,6 @@ async def async_set_v2x_enabled(
 def _check_ac_charger(coordinator: Any) -> None:
     if not coordinator.has_ac_charger:
         raise CommandRefused("mySigen lists no AC charger for this plant.")
-
-
-def ac_cutoff_range(coordinator: Any) -> tuple[int, int]:
-    """The levels the battery boost cut-off may take, from the last answer."""
-    mode = coordinator.ac_charge_mode
-    return mode.cutoff_range if mode is not None else DEFAULT_LEVEL_RANGE
 
 
 async def _change_ac(
@@ -737,18 +806,21 @@ async def async_set_ac_battery_boost(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> str:
     """Switch battery boost on or off: the home battery helps charge the car."""
-
-    def before(current: Any) -> None:
-        if current.boost is None:
-            raise CommandRefused(
-                "mySigen did not report whether battery boost is on. Nothing was sent."
-            )
-
-    return await _change_ac(
-        coordinator, "ac_battery_boost",
-        boost=enabled, expected=lambda current: current.boost is enabled,
-        sleep=sleep, before=before,
-    )
+    try:
+        return await _change_ac(
+            coordinator, "ac_battery_boost",
+            boost=enabled, expected=lambda current: current.boost is enabled,
+            sleep=sleep, before=_check_boost_reported,
+        )
+    except CommandNotConfirmed as err:
+        # Seen on one charger: accepted in Sigen AI mode, but never applied.
+        mode = coordinator.ac_charge_mode
+        if enabled and mode is not None and mode.mode == "sigen_ai":
+            raise CommandNotConfirmed(
+                f"{err} The charger is in Sigen AI mode, where battery boost may not "
+                "take effect. Choose another AC charging mode and try again."
+            ) from err
+        raise
 
 
 async def async_set_ac_boost_cutoff(
@@ -758,16 +830,12 @@ async def async_set_ac_boost_cutoff(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> str:
     """Set the home battery level at which battery boost stops."""
-
-    def before(current: Any) -> None:
-        low, high = current.cutoff_range
-        if not low <= level <= high:
-            raise CommandRefused(f"The battery boost cut-off must be {low} to {high} %.")
-
+    _check_ac_charger(coordinator)
+    _check_cutoff(level, coordinator)
     return await _change_ac(
         coordinator, "ac_boost_cutoff",
         boost_cutoff=level, expected=lambda current: current.boost_cutoff == level,
-        sleep=sleep, before=before,
+        sleep=sleep,
     )
 
 
@@ -891,8 +959,8 @@ async def async_set_smart_load(
         if not current.manual:
             raise CommandRefused(
                 "mySigen is not controlling this smart load by hand right now "
-                f"(operation mode {current.operation_mode}). Set it to manual in "
-                "the mySigen app. Nothing was sent."
+                f"(operation mode {current.operation_mode}). Set it to manual with "
+                "its control mode select or in the mySigen app. Nothing was sent."
             )
         if current.on is None:
             raise CommandRefused(
@@ -910,5 +978,47 @@ async def async_set_smart_load(
         sleep=sleep,
         before=before,
         # The state follows a switch within a few seconds, not at once.
+        settle=True,
+    )
+
+
+async def async_set_smart_load_mode(
+    coordinator: Any,
+    *,
+    load_id: int,
+    manual: bool,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Set a smart load's control to Manual or Auto.
+
+    Like the switch, this is a load relay setting rather than battery
+    dispatch, so Remote EMS is not checked. A load in a mode this add-on has
+    no name for is left alone: that mode may be one only the app can set.
+    """
+    load = next((load for load in coordinator.smart_loads if load.load_id == load_id), None)
+    if load is None:
+        raise CommandRefused("mySigen no longer lists this smart load. Nothing was sent.")
+    wanted = SMART_LOAD_MANUAL if manual else SMART_LOAD_AUTO
+
+    async def read() -> Any:
+        return (await coordinator.session.async_smart_load_states()).get(load_id)
+
+    def before(current: Any) -> None:
+        if smart_load_mode_name(current.operation_mode) is None:
+            raise CommandRefused(
+                "mySigen reports a control mode this add-on does not know "
+                f"({current.operation_mode}). Change it in the mySigen app. "
+                "Nothing was sent."
+            )
+
+    return await _change_setting(
+        coordinator,
+        "smart_load_mode",
+        read=read,
+        send=lambda _current: coordinator.session.async_set_smart_load_mode(load.path, manual),
+        expected=lambda current: current.operation_mode == wanted,
+        publish=lambda current: coordinator.publish_smart_load(load_id, current),
+        sleep=sleep,
+        before=before,
         settle=True,
     )

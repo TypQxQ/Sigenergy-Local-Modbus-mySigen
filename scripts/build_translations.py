@@ -947,49 +947,60 @@ KEYS.update({
     "entity.select.operating_mode.state.fully_fed_to_grid": "m_feed",
     "entity.switch.battery_export.name": "n_export",
     "entity.switch.peak_shaving.name": "n_peak",
+    "entity.binary_sensor.peak_shaving.name": "n_peak_active",
     "entity.number.peak_shaving_limit.name": "n_peak_limit",
 })
 _STEP_C: dict[str, dict[str, str]] = {
     "sv": {"n_op_mode": "Driftläge", "m_self": "Använd min egen el först (maximal egenförbrukning)",
            "m_tou": "Tidsstyrt (TOU)", "m_feed": "Skicka all solel till nätet (full inmatning)",
            "n_export": "Tillåt batteriexport till nätet",
-           "n_peak": "Effekttoppsbegränsning", "n_peak_limit": "Nätgräns för effekttoppsbegränsning"},
+           "n_peak": "Effekttoppsbegränsning", "n_peak_active": "Effekttoppsbegränsning aktiv",
+           "n_peak_limit": "Nätgräns för effekttoppsbegränsning"},
     "da": {"n_op_mode": "Driftstilstand", "m_self": "Brug min egen strøm først (maksimalt egetforbrug)",
            "m_tou": "Tidsstyret (TOU)", "m_feed": "Send al solstrøm til nettet (fuld levering)",
            "n_export": "Tillad batterieksport til nettet",
-           "n_peak": "Spidslastbegrænsning", "n_peak_limit": "Netgrænse for spidslastbegrænsning"},
+           "n_peak": "Spidslastbegrænsning", "n_peak_active": "Spidslastbegrænsning aktiv",
+           "n_peak_limit": "Netgrænse for spidslastbegrænsning"},
     "nb": {"n_op_mode": "Driftsmodus", "m_self": "Bruk min egen strøm først (maksimalt egetforbruk)",
            "m_tou": "Tidsstyrt (TOU)", "m_feed": "Send all solstrøm til nettet (full innmating)",
            "n_export": "Tillat batterieksport til nettet",
-           "n_peak": "Effekttoppbegrensning", "n_peak_limit": "Nettgrense for effekttoppbegrensning"},
+           "n_peak": "Effekttoppbegrensning", "n_peak_active": "Effekttoppbegrensning aktiv",
+           "n_peak_limit": "Nettgrense for effekttoppbegrensning"},
     "de": {"n_op_mode": "Betriebsmodus", "m_self": "Zuerst meinen eigenen Strom nutzen (maximaler Eigenverbrauch)",
            "m_tou": "Zeitabhängiger Tarif (TOU)", "m_feed": "Gesamten Solarstrom ins Netz einspeisen (Volleinspeisung)",
            "n_export": "Batterieeinspeisung ins Netz erlauben",
-           "n_peak": "Lastspitzenkappung", "n_peak_limit": "Netzgrenze der Lastspitzenkappung"},
+           "n_peak": "Lastspitzenkappung", "n_peak_active": "Lastspitzenkappung aktiv",
+           "n_peak_limit": "Netzgrenze der Lastspitzenkappung"},
     "nl": {"n_op_mode": "Bedrijfsmodus", "m_self": "Eerst mijn eigen stroom gebruiken (maximaal eigen verbruik)",
            "m_tou": "Tijdafhankelijk tarief (TOU)", "m_feed": "Alle zonnestroom aan het net leveren (volledige teruglevering)",
            "n_export": "Batterijlevering aan het net toestaan",
-           "n_peak": "Piekbegrenzing", "n_peak_limit": "Netlimiet voor piekbegrenzing"},
+           "n_peak": "Piekbegrenzing", "n_peak_active": "Piekbegrenzing actief",
+           "n_peak_limit": "Netlimiet voor piekbegrenzing"},
     "fr": {"n_op_mode": "Mode de fonctionnement", "m_self": "Utiliser d'abord ma propre énergie (autoconsommation maximale)",
            "m_tou": "Selon les heures (TOU)", "m_feed": "Injecter toute l'énergie solaire dans le réseau (injection totale)",
            "n_export": "Autoriser l'injection de la batterie au réseau",
-           "n_peak": "Écrêtage des pointes", "n_peak_limit": "Limite réseau de l'écrêtage des pointes"},
+           "n_peak": "Écrêtage des pointes", "n_peak_active": "Écrêtage des pointes actif",
+           "n_peak_limit": "Limite réseau de l'écrêtage des pointes"},
     "es": {"n_op_mode": "Modo de funcionamiento", "m_self": "Usar primero mi propia energía (autoconsumo máximo)",
            "m_tou": "Por franjas horarias (TOU)", "m_feed": "Verter toda la energía solar a la red (vertido total)",
            "n_export": "Permitir exportación de la batería a la red",
-           "n_peak": "Recorte de picos", "n_peak_limit": "Límite de red del recorte de picos"},
+           "n_peak": "Recorte de picos", "n_peak_active": "Recorte de picos activo",
+           "n_peak_limit": "Límite de red del recorte de picos"},
     "it": {"n_op_mode": "Modalità di funzionamento", "m_self": "Usa prima la mia energia (autoconsumo massimo)",
            "m_tou": "Fasce orarie (TOU)", "m_feed": "Immetti tutta l'energia solare in rete (cessione totale)",
            "n_export": "Consenti immissione della batteria in rete",
-           "n_peak": "Riduzione dei picchi", "n_peak_limit": "Limite di rete riduzione picchi"},
+           "n_peak": "Riduzione dei picchi", "n_peak_active": "Riduzione dei picchi attiva",
+           "n_peak_limit": "Limite di rete riduzione picchi"},
     "fi": {"n_op_mode": "Toimintatila", "m_self": "Käytä ensin omaa sähköä (maksimaalinen omakäyttö)",
            "m_tou": "Aikaperusteinen (TOU)", "m_feed": "Syötä kaikki aurinkosähkö verkkoon (täysi syöttö)",
            "n_export": "Salli akun syöttö verkkoon",
-           "n_peak": "Huipputehon leikkaus", "n_peak_limit": "Huipputehon leikkauksen verkkoraja"},
+           "n_peak": "Huipputehon leikkaus", "n_peak_active": "Huipputehon leikkaus aktiivinen",
+           "n_peak_limit": "Huipputehon leikkauksen verkkoraja"},
     "pl": {"n_op_mode": "Tryb pracy", "m_self": "Najpierw używaj własnej energii (maksymalna autokonsumpcja)",
            "m_tou": "Taryfa strefowa (TOU)", "m_feed": "Oddawaj całą energię słoneczną do sieci (pełne oddawanie)",
            "n_export": "Zezwól na oddawanie energii z baterii do sieci",
-           "n_peak": "Ograniczanie szczytów mocy", "n_peak_limit": "Limit sieci ograniczania szczytów"},
+           "n_peak": "Ograniczanie szczytów mocy", "n_peak_active": "Ograniczanie szczytów mocy aktywne",
+           "n_peak_limit": "Limit sieci ograniczania szczytów"},
 }
 KEYS.update({
     "config.step.reconfigure.data.allow_grid_disconnect": "allow_grid",
@@ -1453,6 +1464,36 @@ _SMART_LOADS: dict[str, str] = {
 for _language, _name in _SMART_LOADS.items():
     LANGUAGES[_language]["n_smart_load"] = _name
 
+# The smart load's control mode, as the mySigen app names its two choices:
+# a read-only sensor ("current", as the charger mode sensors say) and the
+# select. Only English has been checked by a native speaker.
+KEYS.update({
+    "entity.sensor.smart_load_mode.name": "n_smart_load_mode_now",
+    "entity.sensor.smart_load_mode.state.auto": "slm_auto",
+    "entity.sensor.smart_load_mode.state.manual": "slm_manual",
+    "entity.select.smart_load_mode_select.name": "n_smart_load_mode",
+    "entity.select.smart_load_mode_select.state.auto": "slm_auto",
+    "entity.select.smart_load_mode_select.state.manual": "slm_manual",
+})
+_SMART_LOAD_MODES: dict[str, tuple[str, str, str, str]] = {
+    # current mode (sensor), mode (select), Auto, Manual
+    "sv": ("Smart last {load} aktuellt styrläge", "Smart last {load} styrläge", "Automatiskt", "Manuellt"),
+    "da": ("Smart belastning {load} aktuel styring", "Smart belastning {load} styringstilstand", "Automatisk", "Manuel"),
+    "nb": ("Smartlast {load} nåværende styringsmodus", "Smartlast {load} styringsmodus", "Automatisk", "Manuell"),
+    "de": ("Smarte Last {load} aktueller Steuermodus", "Smarte Last {load} Steuermodus", "Automatisch", "Manuell"),
+    "nl": ("Slimme verbruiker {load} huidige besturing", "Slimme verbruiker {load} besturingsmodus", "Automatisch", "Handmatig"),
+    "fr": ("Mode actuel de la charge intelligente {load}", "Mode de pilotage de la charge intelligente {load}", "Automatique", "Manuel"),
+    "es": ("Modo actual de la carga inteligente {load}", "Modo de control de la carga inteligente {load}", "Automático", "Manual"),
+    "it": ("Modalità attuale carico intelligente {load}", "Modalità controllo carico intelligente {load}", "Automatica", "Manuale"),
+    "fi": ("Älykäs kuorma {load} nykyinen ohjaustila", "Älykäs kuorma {load} ohjaustila", "Automaattinen", "Manuaalinen"),
+    "pl": ("Bieżący tryb inteligentnego obciążenia {load}", "Tryb sterowania inteligentnym obciążeniem {load}", "Automatyczny", "Ręczny"),
+}
+for _language, (_now, _name, _auto, _manual) in _SMART_LOAD_MODES.items():
+    LANGUAGES[_language].update({
+        "n_smart_load_mode_now": _now, "n_smart_load_mode": _name,
+        "slm_auto": _auto, "slm_manual": _manual,
+    })
+
 # Storm Watch and vacation mode, as the mySigen app calls them. "Storm
 # Watch" is the feature's name and stays in English. Only English and
 # Swedish have been checked by a native speaker.
@@ -1531,6 +1572,43 @@ _AC_CHARGER: dict[str, dict[str, str]] = {
 }
 for _language, _extra in _AC_CHARGER.items():
     LANGUAGES[_language].update(_extra)
+
+# DC charger battery boost, worded like the other DC charger names in each
+# language. Only English was checked by a native speaker.
+KEYS.update({
+    "entity.sensor.dc_charger_boost_cutoff.name": "n_dc_cutoff_now",
+    "entity.binary_sensor.dc_charger_battery_boost.name": "n_dc_boost",
+    "entity.switch.dc_charger_allow_battery_boost.name": "n_dc_allow_boost",
+    "entity.number.dc_charger_boost_cutoff_level.name": "n_dc_cutoff",
+})
+_DC_BOOST: dict[str, tuple[str, str, str, str]] = {
+    # boost state, current cut-off, allow boost, cut-off.
+    "sv": ("DC-laddarens batteriboost", "DC-laddarens aktuella gräns för batteriboost",
+           "Tillåt batteriboost för DC-laddaren", "DC-laddarens gräns för batteriboost"),
+    "da": ("DC-laderens batteriboost", "DC-laderens aktuelle grænse for batteriboost",
+           "Tillad batteriboost for DC-laderen", "DC-laderens grænse for batteriboost"),
+    "nb": ("DC-laderens batteriboost", "DC-laderens gjeldende grense for batteriboost",
+           "Tillat batteriboost for DC-laderen", "DC-laderens grense for batteriboost"),
+    "de": ("DC-Batterie-Boost", "Aktuelle DC-Batterie-Boost-Grenze",
+           "DC-Batterie-Boost erlauben", "DC-Batterie-Boost-Grenze"),
+    "nl": ("DC-batterijboost", "Huidige DC-batterijboostgrens",
+           "DC-batterijboost toestaan", "DC-batterijboostgrens"),
+    "fr": ("Boost batterie DC", "Seuil du boost batterie DC actuel",
+           "Autoriser le boost batterie DC", "Seuil du boost batterie DC"),
+    "es": ("Impulso de batería DC", "Límite de impulso de batería DC actual",
+           "Permitir impulso de batería DC", "Límite de impulso de batería DC"),
+    "it": ("Boost batteria DC", "Limite boost batteria DC attuale",
+           "Consenti boost batteria DC", "Limite boost batteria DC"),
+    "fi": ("DC-akkuboost", "Nykyinen DC-akkuboostin raja",
+           "Salli DC-akkuboost", "DC-akkuboostin raja"),
+    "pl": ("Wspomaganie z baterii DC", "Bieżący próg wspomagania z baterii DC",
+           "Zezwól na wspomaganie z baterii DC", "Próg wspomagania z baterii DC"),
+}
+for _language, (_boost, _cutoff_now, _allow, _cutoff) in _DC_BOOST.items():
+    LANGUAGES[_language].update({
+        "n_dc_boost": _boost, "n_dc_cutoff_now": _cutoff_now,
+        "n_dc_allow_boost": _allow, "n_dc_cutoff": _cutoff,
+    })
 
 # Operating modes that can't be chosen but are shown while the plant runs in
 # them (issue 32). Remote EMS and VPP follow Sigenergy ESS's own wording.

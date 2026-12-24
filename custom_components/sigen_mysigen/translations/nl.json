@@ -116,6 +116,9 @@
       "battery_override": {
         "name": "Batterij-override actief (mySigen)"
       },
+      "peak_shaving": {
+        "name": "Piekbegrenzing actief (mySigen)"
+      },
       "dc_charger_v2x": {
         "name": "Stroom uit EV toegestaan (V2X) (mySigen)"
       },
@@ -124,6 +127,9 @@
       },
       "ac_charger_battery_boost": {
         "name": "Batterijboost AC-lader (mySigen)"
+      },
+      "dc_charger_battery_boost": {
+        "name": "DC-batterijboost (mySigen)"
       }
     },
     "sensor": {
@@ -281,6 +287,16 @@
       },
       "ac_charger_boost_cutoff": {
         "name": "Huidige batterijboostgrens AC-lader (mySigen)"
+      },
+      "dc_charger_boost_cutoff": {
+        "name": "Huidige DC-batterijboostgrens (mySigen)"
+      },
+      "smart_load_mode": {
+        "name": "Slimme verbruiker {load} huidige besturing (mySigen)",
+        "state": {
+          "auto": "Automatisch",
+          "manual": "Handmatig"
+        }
       }
     },
     "number": {
@@ -304,6 +320,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Batterijboostgrens AC-lader (mySigen)"
+      },
+      "dc_charger_boost_cutoff_level": {
+        "name": "DC-batterijboostgrens (mySigen)"
       }
     },
     "select": {
@@ -353,6 +372,13 @@
           "solar_surplus": "Alleen laden met zonne-overschot",
           "sigen_ai": "Sigen AI laten beslissen"
         }
+      },
+      "smart_load_mode_select": {
+        "name": "Slimme verbruiker {load} besturingsmodus (mySigen)",
+        "state": {
+          "auto": "Automatisch",
+          "manual": "Handmatig"
+        }
       }
     },
     "button": {
@@ -384,6 +410,9 @@
       },
       "ac_charger_allow_battery_boost": {
         "name": "Batterijboost AC-lader toestaan (mySigen)"
+      },
+      "dc_charger_allow_battery_boost": {
+        "name": "DC-batterijboost toestaan (mySigen)"
       }
     }
   },

@@ -116,6 +116,9 @@
       "battery_override": {
         "name": "Forzatura batteria attiva (mySigen)"
       },
+      "peak_shaving": {
+        "name": "Riduzione dei picchi attiva (mySigen)"
+      },
       "dc_charger_v2x": {
         "name": "Energia dal VE consentita (V2X) (mySigen)"
       },
@@ -124,6 +127,9 @@
       },
       "ac_charger_battery_boost": {
         "name": "Boost batteria del caricatore AC (mySigen)"
+      },
+      "dc_charger_battery_boost": {
+        "name": "Boost batteria DC (mySigen)"
       }
     },
     "sensor": {
@@ -281,6 +287,16 @@
       },
       "ac_charger_boost_cutoff": {
         "name": "Limite attuale boost batteria del caricatore AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff": {
+        "name": "Limite boost batteria DC attuale (mySigen)"
+      },
+      "smart_load_mode": {
+        "name": "Modalità attuale carico intelligente {load} (mySigen)",
+        "state": {
+          "auto": "Automatica",
+          "manual": "Manuale"
+        }
       }
     },
     "number": {
@@ -304,6 +320,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Limite del boost batteria del caricatore AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff_level": {
+        "name": "Limite boost batteria DC (mySigen)"
       }
     },
     "select": {
@@ -353,6 +372,13 @@
           "solar_surplus": "Ricarica solo con l'eccedenza solare",
           "sigen_ai": "Lascia decidere a Sigen AI"
         }
+      },
+      "smart_load_mode_select": {
+        "name": "Modalità controllo carico intelligente {load} (mySigen)",
+        "state": {
+          "auto": "Automatica",
+          "manual": "Manuale"
+        }
       }
     },
     "button": {
@@ -384,6 +410,9 @@
       },
       "ac_charger_allow_battery_boost": {
         "name": "Consenti boost batteria del caricatore AC (mySigen)"
+      },
+      "dc_charger_allow_battery_boost": {
+        "name": "Consenti boost batteria DC (mySigen)"
       }
     }
   },

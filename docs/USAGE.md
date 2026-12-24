@@ -42,6 +42,8 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 | ✅ | Current DC charging mode | The charging mode in use: how the charger decides when to charge |
 | ✅ | Current DC charge limit | The car's charge level where charging stops |
 | ✅ | Power from EV allowed (V2X) | Whether the car may power the home |
+| ✅ | DC battery boost | Whether the home battery helps charge the car |
+| ✅ | Current DC battery boost cut-off | The home battery level where battery boost stops |
 | | **AC charger** | <sub>only when mySigen lists one</sub> |
 | ✅ | Current AC charging mode | Charge now at full power, on solar surplus only, or let Sigen AI decide |
 | ✅ | AC battery boost | Whether the home battery helps charge the car |
@@ -49,6 +51,8 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 | ✅ | AC charging session energy | kWh charged in the current session, or the last one after it ends; starts again at 0 with the next session. Not for the Energy dashboard: use the charger's total energy from Sigenergy ESS for that |
 | | **Storm Watch** | <sub>only where mySigen shows Storm Watch for your plant</sub> |
 | ✅ | Storm Watch alert | On while Storm Watch lists a weather alert that hasn't ended. Storm Watch then charges the battery full and holds it there. The attributes show the `weather`, when charging starts (`charging_start`), the weather's `onset` and the alert's `end`, whether the battery is `charged_full`, and whether Storm Watch is switched on (`storm_watch_enabled`). Read every ten minutes. |
+| | **Peak shaving** | <sub>read-only, also with control off</sub> |
+| ✅ | Peak shaving active | On when peak shaving is switched on in the app. The attributes show the `reserved_soc` (%), how many `time_slots` there are, and each slot in `slots`: its `days` (mySigen's day numbers 1 to 7), `start`, `end` and grid limit `limit_kw`. Read every ten minutes. To change it, see [Settings that stay](#️-settings-that-stay). |
 
 > [!NOTE]
 > Grid frequency, grid connection state, power, energy, smart load readings and the charger's own readings are left out on purpose: Sigenergy ESS already has them.
@@ -110,6 +114,10 @@ data:
 
 Stop it with the action `sigen_mysigen.cancel_battery_override`. The keys are the same in every language, and a failed action raises an error your automation can catch.
 
+### Stored power limits
+
+Sigenergy ESS 2.1 has a switch **Apply ESS and PV limits in all EMS modes**. According to Sigenergy's Modbus document, the battery charging and discharging limits stored in Sigenergy ESS then apply in every mode, so they may also hold back an override. If an override runs slower than you asked, check that switch and those limits. This combination has not been tested yet.
+
 ### What you'll see
 
 A start is refused, with nothing sent, while another override runs or while Remote EMS is on (or can't be read). **Last override command result** then shows:
@@ -166,11 +174,13 @@ When mySigen lists a DC charger, its sensors appear by themselves. With **Allow 
 | 🔝 | DC charge limit | Number, % | Charging stops when the car reaches this charge level |
 | 🔒 | Minimum EV charge for V2X | Number, % | The car stops supplying power at this level, so at least this much stays in the car |
 | 🏠 | Allow power from EV (V2X) | Switch | Allow or block the car powering the home, no Remote EMS needed |
+| 🔋 | Allow DC battery boost | Switch | The home battery helps charge the car, down to the cut-off level |
+| 🔒 | DC battery boost cut-off | Number, % | Battery boost stops when the home battery reaches this level |
 
-Start and stop charging and the power limits stay in Sigenergy ESS. These settings exist only in mySigen, so they also work while Remote EMS is on. They are read every ten minutes, so a change made in the app can take that long to show. A charger confirms a change a few seconds later than the plant, so a change waits up to about ten seconds for it. A charge level outside what the charger allows is refused; where mySigen gives no limits, 0 to 100 % applies to the charge limit and 20 to 100 % to the V2X minimum, as in the mySigen app.
+Start and stop charging and the power limits stay in Sigenergy ESS. These settings exist only in mySigen, so they also work while Remote EMS is on. They are read every ten minutes, so a change made in the app can take that long to show. A charger confirms a change a few seconds later than the plant, so a change waits up to about ten seconds for it. A charge level outside what the charger allows is refused; the charge limit and the battery boost cut-off share the levels mySigen allows for the plant. Where mySigen gives no limits, 0 to 100 % applies to those two and 20 to 100 % to the V2X minimum, as in the mySigen app.
 
 > [!NOTE]
-> **Tried on two chargers so far.** Changing the charging mode is confirmed on a real charger, and the V2X state reads correctly. The charge limit, V2X minimum and V2X switch have not been confirmed yet. Have a DC charger? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on two chargers so far.** Changing the charging mode, battery boost and its cut-off is confirmed on a real charger, and the V2X state reads correctly. The charge limit, V2X minimum and V2X switch have not been confirmed yet. Have a DC charger? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## 🔋 AC charger
 
@@ -182,22 +192,24 @@ When mySigen lists an AC charger, its sensors appear by themselves. With **Allow
 | 🔋 | Allow AC battery boost | Switch | The home battery helps charge the car, down to the cut-off level |
 | 🔒 | AC battery boost cut-off | Number, % | Battery boost stops when the home battery reaches this level |
 
-Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode and battery boost exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes 0 to 100 % unless the charger reports narrower limits. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
+Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode and battery boost exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes the levels mySigen allows for the plant, as in the app, or 0 to 100 % when it reports none. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
 
 > [!NOTE]
-> **Built from two chargers' readings, not tried yet.** The modes and battery boost read correctly on two plants with a Sigen AC Charger. A change is sent the way the app sends it, but no change from Home Assistant has been tried on a real charger. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes and the cut-off have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## 💡 Smart loads
 
-A smart load is an appliance, such as a water heater, on one of the SigenStor's or the Gateway's own load ports, set up in the mySigen app. With **Allow battery control** on, each one gets a switch, disabled until you enable it:
+A smart load is an appliance, such as a water heater, on one of the SigenStor's or the Gateway's own load ports, set up in the mySigen app. Each one gets a read-only mode sensor, also with control off, and with **Allow battery control** on also a mode select and a switch. All are disabled until you enable them:
 
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
-| 💡 | Smart load *name* | Switch | Switches the load on or off, like its switch in the mySigen app. *Name* is the name you gave the load in the app. |
+| 💡 | Smart load *name* current control mode | Sensor | `auto` or `manual`, as the mySigen app sets the load's control. Unknown for any other mode mySigen reports, whose code is in `mode_code`. The attributes also show the `port`, whether it is `attached_to` the `sigenstor` or the `gateway`, and whether the load is `switched_on`. Read every ten minutes while the sensor is enabled. Works with control off. |
+| 💡 | Smart load *name* control mode | Select | Sets the load's control to `auto` or `manual`, like the app. Needs **Allow battery control**. A load in a mode this add-on doesn't know is left alone and the change is refused. |
+| 💡 | Smart load *name* | Switch | Switches the load on or off, like its switch in the mySigen app. *Name* is the name you gave the load in the app. Needs **Allow battery control**. |
 
-The switch works while the load is under manual control in mySigen, which is when the app shows its switch; otherwise it is refused and nothing is sent. Remote EMS doesn't switch smart loads, so the switch also works while Remote EMS is on. The attributes show the `port`, whether it is `attached_to` the `sigenstor` or the `gateway`, and whether the load is under `manual_control`.
+The switch works while the load is under manual control in mySigen, which is when the app shows its switch; otherwise it is refused and nothing is sent. Set the mode select to `manual` first. Remote EMS doesn't switch smart loads, so the switch also works while Remote EMS is on. The attributes show the `port`, whether it is `attached_to` the `sigenstor` or the `gateway`, and whether the load is under `manual_control`.
 
-While a switch is enabled, the states are read at every update, so a change made in the app shows within one update interval. A load you add or remove in the app appears or goes within an hour. Power and energy of each smart load stay in Sigenergy ESS. Loads on third-party devices, such as a Shelly relay, are left out: control those directly.
+While a switch is enabled, the states are read at every update, so a change made in the app shows within one update interval. Otherwise they are read every ten minutes while a mode sensor or select is enabled, and not at all while neither is. A load you add or remove in the app appears or goes within an hour. Power and energy of each smart load stay in Sigenergy ESS. Loads on third-party devices, such as a Shelly relay, are left out: control those directly.
 
 > [!NOTE]
 > **Tried on one plant so far.** Have a smart load? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
@@ -233,6 +245,25 @@ While Remote EMS is on in Sigenergy ESS, an external controller is in charge of 
 | Refused | Still works |
 | --- | --- |
 | Battery overrides, operating mode, Sigen AI strategy and vacation mode (these need Sigen AI mode) | Battery export, peak shaving and max grid connection current: mySigen-only settings that Modbus can't change. Also disconnecting from the grid (with its own checks), the DC and AC charger settings, and smart loads |
+
+Turning Remote EMS off can leave the plant in self-consumption instead of the mode it had before. This automation brings Sigen AI back. Enable **Operating mode** first, and replace both entity IDs with your own:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: switch.your_remote_ems_switch
+    from: "on"
+    to: "off"
+    for: "00:00:30"
+actions:
+  - action: select.select_option
+    target:
+      entity_id: select.your_operating_mode_mysigen
+    data:
+      option: sigen_ai
+```
+
+Leave it out if you want another mode after Remote EMS.
 
 ## ⚠️ Limitations
 

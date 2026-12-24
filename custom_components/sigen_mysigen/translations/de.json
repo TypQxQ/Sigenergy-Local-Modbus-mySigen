@@ -116,6 +116,9 @@
       "battery_override": {
         "name": "Batterie-Übersteuerung aktiv (mySigen)"
       },
+      "peak_shaving": {
+        "name": "Lastspitzenkappung aktiv (mySigen)"
+      },
       "dc_charger_v2x": {
         "name": "Strom vom E-Auto erlaubt (V2X) (mySigen)"
       },
@@ -124,6 +127,9 @@
       },
       "ac_charger_battery_boost": {
         "name": "Batterie-Boost der AC-Wallbox (mySigen)"
+      },
+      "dc_charger_battery_boost": {
+        "name": "DC-Batterie-Boost (mySigen)"
       }
     },
     "sensor": {
@@ -281,6 +287,16 @@
       },
       "ac_charger_boost_cutoff": {
         "name": "Aktuelle Batterie-Boost-Grenze der AC-Wallbox (mySigen)"
+      },
+      "dc_charger_boost_cutoff": {
+        "name": "Aktuelle DC-Batterie-Boost-Grenze (mySigen)"
+      },
+      "smart_load_mode": {
+        "name": "Smarte Last {load} aktueller Steuermodus (mySigen)",
+        "state": {
+          "auto": "Automatisch",
+          "manual": "Manuell"
+        }
       }
     },
     "number": {
@@ -304,6 +320,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Batterie-Boost-Grenze der AC-Wallbox (mySigen)"
+      },
+      "dc_charger_boost_cutoff_level": {
+        "name": "DC-Batterie-Boost-Grenze (mySigen)"
       }
     },
     "select": {
@@ -353,6 +372,13 @@
           "solar_surplus": "Nur mit Solarüberschuss laden",
           "sigen_ai": "Sigen AI entscheiden lassen"
         }
+      },
+      "smart_load_mode_select": {
+        "name": "Smarte Last {load} Steuermodus (mySigen)",
+        "state": {
+          "auto": "Automatisch",
+          "manual": "Manuell"
+        }
       }
     },
     "button": {
@@ -384,6 +410,9 @@
       },
       "ac_charger_allow_battery_boost": {
         "name": "Batterie-Boost der AC-Wallbox erlauben (mySigen)"
+      },
+      "dc_charger_allow_battery_boost": {
+        "name": "DC-Batterie-Boost erlauben (mySigen)"
       }
     }
   },

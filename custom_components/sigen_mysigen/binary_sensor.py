@@ -17,9 +17,15 @@ async def async_setup_entry(
 ) -> None:
     """Add the override state."""
     coordinator = entry.runtime_data
-    entities: list[BinarySensorEntity] = [BatteryOverrideActive(coordinator, "battery_override")]
+    entities: list[BinarySensorEntity] = [
+        BatteryOverrideActive(coordinator, "battery_override"),
+        PeakShavingOn(coordinator, "peak_shaving"),
+    ]
     if coordinator.has_dc_charger:
-        entities.append(V2xAllowed(coordinator, "dc_charger_v2x"))
+        entities += [
+            V2xAllowed(coordinator, "dc_charger_v2x"),
+            DcBatteryBoost(coordinator, "dc_charger_battery_boost"),
+        ]
     if coordinator.has_ac_charger:
         entities.append(AcBatteryBoost(coordinator, "ac_charger_battery_boost"))
     if coordinator.session.storm_watch_shown:
@@ -33,6 +39,36 @@ class BatteryOverrideActive(MySigenEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coordinator.data.override.enabled
+
+
+class PeakShavingOn(MySigenEntity, BinarySensorEntity):
+    """On when peak shaving is switched on in mySigen. Read-only.
+
+    Shown with control off too, so a schedule set in the app can be seen.
+    The attributes give the reserved battery level and each time slot.
+    """
+
+    @property
+    def available(self) -> bool:
+        peak = self.coordinator.peak_shaving
+        return super().available and peak is not None and peak.enabled is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        peak = self.coordinator.peak_shaving
+        return peak.enabled if peak is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object] | None:
+        peak = self.coordinator.peak_shaving
+        if peak is None:
+            return None
+        slots = peak.slot_summaries()
+        return {
+            "reserved_soc": peak.reserved_soc,
+            "time_slots": len(slots),
+            "slots": slots,
+        }
 
 
 class V2xAllowed(MySigenEntity, BinarySensorEntity):
@@ -84,6 +120,15 @@ class StormWatchActive(MySigenEntity, BinarySensorEntity):
             "end": when(first.end) if first else None,
             "charged_full": watch.charged_full,
         }
+
+
+class DcBatteryBoost(MySigenEntity, BinarySensorEntity):
+    """On when the home battery helps charge the car through the DC charger."""
+
+    @property
+    def is_on(self) -> bool | None:
+        mode = self.coordinator.dc_charge_mode
+        return mode.boost if mode is not None else None
 
 
 class AcBatteryBoost(MySigenEntity, BinarySensorEntity):

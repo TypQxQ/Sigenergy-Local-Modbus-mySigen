@@ -116,6 +116,9 @@
       "battery_override": {
         "name": "Wymuszenie baterii aktywne (mySigen)"
       },
+      "peak_shaving": {
+        "name": "Ograniczanie szczytów mocy aktywne (mySigen)"
+      },
       "dc_charger_v2x": {
         "name": "Energia z auta dozwolona (V2X) (mySigen)"
       },
@@ -124,6 +127,9 @@
       },
       "ac_charger_battery_boost": {
         "name": "Wspomaganie z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_battery_boost": {
+        "name": "Wspomaganie z baterii DC (mySigen)"
       }
     },
     "sensor": {
@@ -281,6 +287,16 @@
       },
       "ac_charger_boost_cutoff": {
         "name": "Bieżący próg wspomagania z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff": {
+        "name": "Bieżący próg wspomagania z baterii DC (mySigen)"
+      },
+      "smart_load_mode": {
+        "name": "Bieżący tryb inteligentnego obciążenia {load} (mySigen)",
+        "state": {
+          "auto": "Automatyczny",
+          "manual": "Ręczny"
+        }
       }
     },
     "number": {
@@ -304,6 +320,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Próg wspomagania z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff_level": {
+        "name": "Próg wspomagania z baterii DC (mySigen)"
       }
     },
     "select": {
@@ -353,6 +372,13 @@
           "solar_surplus": "Ładuj tylko nadwyżką słoneczną",
           "sigen_ai": "Niech decyduje Sigen AI"
         }
+      },
+      "smart_load_mode_select": {
+        "name": "Tryb sterowania inteligentnym obciążeniem {load} (mySigen)",
+        "state": {
+          "auto": "Automatyczny",
+          "manual": "Ręczny"
+        }
       }
     },
     "button": {
@@ -384,6 +410,9 @@
       },
       "ac_charger_allow_battery_boost": {
         "name": "Zezwól na wspomaganie z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_allow_battery_boost": {
+        "name": "Zezwól na wspomaganie z baterii DC (mySigen)"
       }
     }
   },

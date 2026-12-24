@@ -116,6 +116,9 @@
       "battery_override": {
         "name": "Akun tilapäinen ohjaus aktiivinen (mySigen)"
       },
+      "peak_shaving": {
+        "name": "Huipputehon leikkaus aktiivinen (mySigen)"
+      },
       "dc_charger_v2x": {
         "name": "Sähkö autosta sallittu (V2X) (mySigen)"
       },
@@ -124,6 +127,9 @@
       },
       "ac_charger_battery_boost": {
         "name": "AC-laturin akkuboost (mySigen)"
+      },
+      "dc_charger_battery_boost": {
+        "name": "DC-akkuboost (mySigen)"
       }
     },
     "sensor": {
@@ -281,6 +287,16 @@
       },
       "ac_charger_boost_cutoff": {
         "name": "AC-laturin nykyinen akkuboostin raja (mySigen)"
+      },
+      "dc_charger_boost_cutoff": {
+        "name": "Nykyinen DC-akkuboostin raja (mySigen)"
+      },
+      "smart_load_mode": {
+        "name": "Älykäs kuorma {load} nykyinen ohjaustila (mySigen)",
+        "state": {
+          "auto": "Automaattinen",
+          "manual": "Manuaalinen"
+        }
       }
     },
     "number": {
@@ -304,6 +320,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "AC-laturin akkuboostin raja (mySigen)"
+      },
+      "dc_charger_boost_cutoff_level": {
+        "name": "DC-akkuboostin raja (mySigen)"
       }
     },
     "select": {
@@ -353,6 +372,13 @@
           "solar_surplus": "Lataa vain aurinkoylijäämällä",
           "sigen_ai": "Anna Sigen AI:n päättää"
         }
+      },
+      "smart_load_mode_select": {
+        "name": "Älykäs kuorma {load} ohjaustila (mySigen)",
+        "state": {
+          "auto": "Automaattinen",
+          "manual": "Manuaalinen"
+        }
       }
     },
     "button": {
@@ -384,6 +410,9 @@
       },
       "ac_charger_allow_battery_boost": {
         "name": "Salli AC-laturin akkuboost (mySigen)"
+      },
+      "dc_charger_allow_battery_boost": {
+        "name": "Salli DC-akkuboost (mySigen)"
       }
     }
   },
