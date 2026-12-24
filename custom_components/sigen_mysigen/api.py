@@ -2041,11 +2041,18 @@ class MySigenSession:
         return parse_smart_loads(data, self.device_kinds)
 
     async def async_smart_load_states(self) -> dict[int, SmartLoadState]:
-        """Every listed load's switch and operation mode, by load id."""
-        return parse_smart_load_states(await self._async_get(
+        """Every listed load's switch and operation mode, by load id.
+
+        An answer that is not a list raises, so it is retried like any other
+        failed read.
+        """
+        data = await self._async_get(
             "smart load states", _SMART_LOAD_STATE_PATH,
             {"stationId": await self.async_station_id()},
-        ))
+        )
+        if not isinstance(data, list):
+            raise MySigenConnectionError("smart load states: the answer is not a list")
+        return parse_smart_load_states(data)
 
     async def async_set_smart_load(self, path: int, on: bool) -> None:
         """Switch the smart load on one port on or off. Sent once.

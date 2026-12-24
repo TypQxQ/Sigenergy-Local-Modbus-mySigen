@@ -244,6 +244,14 @@ class TestRequests(unittest.IsolatedAsyncioTestCase):
         await client.async_station_id()
         self.assertEqual(await client.async_smart_loads(), ())
 
+    async def test_a_bad_states_answer_is_a_failed_read(self):
+        # Raised, so the coordinator tries again soon.
+        for data in (None, {}, "x"):
+            _http, client = self._client(_Response(200, {"code": 0, "data": data}))
+            await client.async_station_id()
+            with self.assertRaises(api.MySigenConnectionError):
+                await client.async_smart_load_states()
+
     async def test_without_a_device_tree_the_list_is_not_read(self):
         # Without it no load can be placed, which would also look like none.
         for data in (None, [], {"deviceType": 2}):
