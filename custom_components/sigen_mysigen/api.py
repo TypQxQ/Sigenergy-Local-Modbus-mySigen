@@ -894,6 +894,16 @@ def smart_load_read_due(
     return now - read_at >= interval
 
 
+def smart_load_retry_wait(failures: int, *, start: float, longest: float) -> float:
+    """How long to wait after this many failed reads in a row.
+
+    `start` after the first, then twice as long each time, up to `longest`:
+    a passing fault clears soon and a lasting one is not asked about often.
+    """
+    # The exponent is capped so a long outage cannot overflow.
+    return min(longest, start * 2 ** min(max(failures, 1) - 1, 16))
+
+
 def parse_device_kinds(data: Any) -> dict[str, int]:
     """Serial number -> device type, for every node of the device tree."""
     kinds: dict[str, int] = {}

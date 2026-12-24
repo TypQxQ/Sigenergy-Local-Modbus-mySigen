@@ -143,6 +143,12 @@ class TestReadSchedule(unittest.TestCase):
         # A watched switch does not count while control is off.
         self.assertFalse(self._due(allow=False, watched=[134388], now=1000.0, read_at=500.0))
 
+    def test_failed_reads_wait_longer_each_time(self):
+        self.assertEqual(
+            [api.smart_load_retry_wait(n, start=60.0, longest=600.0) for n in (1, 2, 3, 4, 5, 9999)],
+            [60.0, 120.0, 240.0, 480.0, 600.0, 600.0],
+        )
+
     def test_every_poll_while_a_switch_is_watched(self):
         self.assertTrue(self._due(watched=[134388], now=1000.0, read_at=999.0))
         self.assertTrue(self._due(watched=[134388], shown=(), now=1000.0, read_at=999.0))

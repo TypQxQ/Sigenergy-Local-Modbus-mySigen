@@ -43,6 +43,7 @@ from .api import (
     SmartLoad,
     SmartLoadState,
     smart_load_read_due,
+    smart_load_retry_wait,
     StormWatch,
     AiSettings,
     normalize_serial,
@@ -78,6 +79,7 @@ _SETTINGS_INTERVAL = 600.0
 # How often the station's charger list is read again.
 _CHARGER_RECHECK = 3600.0
 # A failed charger, Storm Watch or smart load read is tried again this soon.
+# The smart loads then wait twice as long after each further failure.
 _CHARGER_RETRY = 60.0
 # How long "no Gateway" is trusted before mySigen is asked again. Long
 # enough not to bother the service, short enough that a Gateway that was
@@ -184,6 +186,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.shown_smart_load_modes: set[str] = set()
         # When the smart loads' states were last read (time.monotonic()).
         self._smart_load_read_at = float("-inf")
+        # Failed reads of them in a row.
+        self._smart_load_failures = 0
         # Storm Watch; read only where mySigen shows it for the station. None
         # until read and after a failed read.
         self.storm_watch: StormWatch | None = None
@@ -380,13 +384,17 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             self._smart_load_read_at = now
             try:
                 self.smart_load_states = await self.session.async_smart_load_states()
+                self._smart_load_failures = 0
             except (MySigenConnectionError, MySigenPermissionError) as err:
                 # mySigen no longer confirms the old states: show them as
                 # unavailable rather than as current.
                 _LOGGER.debug("mySigen smart load read failed: %s", err)
                 self.smart_load_states = {}
                 # Without an enabled switch the next read is ten minutes away.
-                self._smart_load_read_at = now - _SETTINGS_INTERVAL + _CHARGER_RETRY
+                self._smart_load_failures += 1
+                self._smart_load_read_at = now - _SETTINGS_INTERVAL + smart_load_retry_wait(
+                    self._smart_load_failures, start=_CHARGER_RETRY, longest=_SETTINGS_INTERVAL,
+                )
 
     async def _async_read_charger(self) -> None:
         """Read the chargers' settings. A failing read clears its value."""
