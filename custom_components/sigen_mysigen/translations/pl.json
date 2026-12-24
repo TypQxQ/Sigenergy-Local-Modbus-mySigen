@@ -127,6 +127,9 @@
       },
       "ac_charger_battery_boost": {
         "name": "Wspomaganie z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_battery_boost": {
+        "name": "Wspomaganie z baterii DC (mySigen)"
       }
     },
     "sensor": {
@@ -284,6 +287,9 @@
       },
       "ac_charger_boost_cutoff": {
         "name": "Bieżący próg wspomagania z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff": {
+        "name": "Bieżący próg wspomagania z baterii DC (mySigen)"
       }
     },
     "number": {
@@ -307,6 +313,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Próg wspomagania z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_boost_cutoff_level": {
+        "name": "Próg wspomagania z baterii DC (mySigen)"
       }
     },
     "select": {
@@ -387,6 +396,9 @@
       },
       "ac_charger_allow_battery_boost": {
         "name": "Zezwól na wspomaganie z baterii ładowarki AC (mySigen)"
+      },
+      "dc_charger_allow_battery_boost": {
+        "name": "Zezwól na wspomaganie z baterii DC (mySigen)"
       }
     }
   },
