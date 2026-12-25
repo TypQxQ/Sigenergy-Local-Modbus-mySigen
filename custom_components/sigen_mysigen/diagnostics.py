@@ -164,6 +164,11 @@ async def async_get_config_entry_diagnostics(
         ),
         "rate_limit_wait_seconds": round(coordinator.rate_limit_wait),
     }
+    # Which way the sign-in went, never what it was done with.
+    result["sign_in"] = {
+        "method": coordinator.session.signed_in_with,
+        "code_required": coordinator.session.waiting_for_code,
+    }
     if status is not None:
         result["battery_override"] = {
             "enabled": status.enabled,

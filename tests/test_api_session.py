@@ -295,6 +295,7 @@ class TestEmailedCode(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(client.waiting_for_code)
         self.assertEqual(await client.async_station_id(), "42")
         self.assertEqual(self.saved, ["r"])
+        self.assertEqual(client.signed_in_with, "code")
 
     async def test_a_new_session_after_a_failed_setup_asks_for_no_second_code(self):
         guard = api.SignInGuard()
@@ -364,10 +365,12 @@ class TestEmailedCode(unittest.IsolatedAsyncioTestCase):
         await client.async_station_id()
         self.assertEqual(http.forms, [{"grant_type": "refresh_token", "refresh_token": "r1"}])
         self.assertEqual(self.saved, ["r2"])
+        self.assertEqual(client.signed_in_with, "saved")
         # An answer without a new refresh token keeps the one in use.
         client._expires_at = 0.0
         await client.async_sign_in()
         self.assertEqual((client.refresh_token, self.saved), ("r2", ["r2"]))
+        self.assertEqual(client.signed_in_with, "refresh")
 
 
 if __name__ == "__main__":

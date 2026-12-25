@@ -1812,6 +1812,10 @@ class MySigenSession:
             # Another account or password: earlier refusals say nothing.
             self._guard.clear()
             self._guard.account = account
+        # How the account last signed in, for diagnostics: "saved" with a
+        # refresh token from before the restart, then "refresh", "password"
+        # or "code".
+        self.signed_in_with: str | None = None
         self._save = save
         self._saved_token: str | None = None
         self._station_id: str | None = None
@@ -1897,6 +1901,7 @@ class MySigenSession:
                 if expired:
                     self._guard.clear()
                 raise MySigenCodeError(str(err), expired=expired) from err
+            self.signed_in_with = "code"
             await self._async_store(tokens)
 
     async def _async_login(self) -> None:
@@ -1928,6 +1933,7 @@ class MySigenSession:
                 guard.refused_at = time.monotonic()
                 guard.refusal = err
             raise
+        self.signed_in_with = "password"
         await self._async_store(tokens)
 
     async def _async_ensure_token(self) -> None:
@@ -1947,6 +1953,7 @@ class MySigenSession:
                     raise
                 self._refresh_token = None
             else:
+                self.signed_in_with = "refresh" if self._access_token else "saved"
                 await self._async_store(tokens, self._refresh_token)
                 return
         await self._async_login()
