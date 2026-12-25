@@ -269,6 +269,19 @@ async def async_get_config_entry_diagnostics(
             for alert in watch.alerts
         ],
     }
+    # How much of the day the list covers; the prices themselves stay out.
+    prices = coordinator.prices
+    result["electricity_prices"] = {
+        "sensors_enabled": len(coordinator.shown_prices),
+        "day": None if prices is None else prices.day.isoformat(),
+        "listed": None if prices is None else len(prices.points),
+        "first": when(prices.points[0].start) if prices and prices.points else None,
+        "last": when(prices.points[-1].start) if prices and prices.points else None,
+        "with_buy_price": None if prices is None else sum(
+            point.buy is not None for point in prices.points),
+        "with_sell_price": None if prices is None else sum(
+            point.sell is not None for point in prices.points),
+    }
     # Counts only: the names themselves and the serial numbers stay out.
     memory = coordinator.pv_name_store.memory
     result["pv_string_names"] = {
@@ -314,6 +327,7 @@ async def async_get_config_entry_diagnostics(
         "grid_charging": None if ac_mode is None else ac_mode.grid_charging,
         "max_grid_power_kw": None if ac_mode is None else ac_mode.grid_power,
         "remembered_grid_power_kw": coordinator.ac_grid_power,
+        "phases": None if coordinator.ac_output is None else coordinator.ac_output.phases,
         "supported_modes": sorted(coordinator.ac_supported_modes),
         "session_energy_kwh": coordinator.ac_session_energy,
         **await _ac_charger_probe(coordinator),

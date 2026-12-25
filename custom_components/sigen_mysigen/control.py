@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from typing import Any
 
 from .api import (
     AC_CHARGE_MODES,
+    AC_PHASES,
     AI_STRATEGIES,
     DEFAULT_FLOOR_RANGE,
     DEFAULT_LEVEL_RANGE,
@@ -34,6 +36,7 @@ from .api import (
     GRID_RETURNING,
     MAX_AC_GRID_POWER_KW,
     MAX_PEAK_SHAVING_KW,
+    MAX_PLANNED_LOAD_KW,
     OPERATING_MODE_NAMES,
     OPERATING_MODES,
     MAX_OVERRIDE_MINUTES,
@@ -43,6 +46,9 @@ from .api import (
     MySigenRateLimitError,
     MySigenUnknownOutcome,
     OverrideStatus,
+    PLANNED_LOAD_STEP,
+    PLANNED_LOAD_TYPES,
+    PlannedLoad,
     SMART_LOAD_AUTO,
     SMART_LOAD_MANUAL,
     smart_load_mode_name,
@@ -1024,10 +1030,65 @@ async def async_set_ac_grid_power(
     return result
 
 
-def _sigen_ai_settings_read(coordinator: Any, what: str) -> Callable[[], Awaitable[Any]]:
-    """Read the Sigen AI settings, refusing unless the plant runs in Sigen AI.
+async def async_set_ac_phases(
+    coordinator: Any,
+    *,
+    phases: str,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Choose how many phases the AC charger uses. It stays until changed back.
 
-    The operating mode is read fresh once, before the settings; read-backs
+    The refusals are the app's own. A charging car is never stopped for this.
+    """
+    _check_ac_charger(coordinator)
+    if phases not in AC_PHASES:
+        raise CommandRefused(f"Phase choice {phases!r} is not available.")
+
+    def before(current: Any) -> None:
+        if phases not in current.offered:
+            raise CommandRefused(
+                f"mySigen does not offer {phases!r} for this charger. Nothing was sent."
+            )
+        mode = coordinator.ac_charge_mode
+        if phases == "auto" and mode is not None and mode.mode == "fast_charging":
+            raise CommandRefused(
+                "Switching phases by itself is not available while the charger charges at "
+                "full power. Choose another AC charging mode first. Nothing was sent."
+            )
+        if "outputMode" not in current.changes(phases):
+            return
+        if current.charging:
+            raise CommandRefused(
+                "The charger is charging. Stop it first, then change the phases. "
+                "Nothing was sent."
+            )
+        if phases == "one_phase" and not current.meter_phase_known:
+            raise CommandRefused(
+                "mySigen does not know which phase is metered. Choose one phase in the "
+                "mySigen app the first time. Nothing was sent."
+            )
+
+    return await _change_setting(
+        coordinator,
+        "ac_phases",
+        read=coordinator.session.async_ac_output,
+        send=lambda current: coordinator.session.async_set_ac_output(current.changes(phases)),
+        expected=lambda current: current.phases == phases,
+        publish=coordinator.publish_ac_output,
+        sleep=sleep,
+        before=before,
+        # A charger confirms a change later than the plant.
+        settle=True,
+        readbacks=3,
+    )
+
+
+def _sigen_ai_read(
+    coordinator: Any, what: str, read_setting: Callable[[], Awaitable[Any]]
+) -> Callable[[], Awaitable[Any]]:
+    """Read a Sigen AI setting, refusing unless the plant runs in Sigen AI.
+
+    The operating mode is read fresh once, before the setting; read-backs
     skip it. A plant in any other mode, Remote EMS included, is refused,
     also when the setting already shows the requested value.
     """
@@ -1047,7 +1108,7 @@ def _sigen_ai_settings_read(coordinator: Any, what: str) -> Callable[[], Awaitab
                     + ". Nothing was sent."
                 )
             checked = True
-        return await coordinator.session.async_ai_settings()
+        return await read_setting()
 
     return read
 
@@ -1077,7 +1138,8 @@ async def async_set_vacation_mode(
     return await _change_setting(
         coordinator,
         "vacation_mode",
-        read=_sigen_ai_settings_read(coordinator, "Vacation mode"),
+        read=_sigen_ai_read(
+            coordinator, "Vacation mode", coordinator.session.async_ai_settings),
         send=lambda _current: coordinator.session.async_set_vacation_mode(enabled),
         expected=lambda current: current.vacation_shown and current.vacation is enabled,
         publish=coordinator.publish_ai_settings,
@@ -1110,13 +1172,119 @@ async def async_set_ai_strategy(
     return await _change_setting(
         coordinator,
         "ai_strategy",
-        read=_sigen_ai_settings_read(coordinator, "The strategy preference"),
+        read=_sigen_ai_read(
+            coordinator, "The strategy preference", coordinator.session.async_ai_settings),
         send=lambda _current: coordinator.session.async_set_ai_strategy(code),
         expected=lambda current: current.strategy == code,
         publish=coordinator.publish_ai_settings,
         sleep=sleep,
         before=before,
     )
+
+
+def _check_planned_time(start: datetime, minutes: int, now: datetime) -> None:
+    """The app's own limits for when a planned load may run."""
+    if (
+        minutes < PLANNED_LOAD_STEP or minutes % PLANNED_LOAD_STEP
+        or start.minute % PLANNED_LOAD_STEP or start.second or start.microsecond
+    ):
+        raise CommandRefused(
+            f"The start and the duration must be in steps of {PLANNED_LOAD_STEP} minutes, "
+            "such as 02:15 and 90 minutes."
+        )
+    if start < now:
+        raise CommandRefused("The start time has passed.")
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if start + timedelta(minutes=minutes) > midnight + timedelta(days=2):
+        raise CommandRefused("The load must end by midnight tomorrow, as in the mySigen app.")
+
+
+async def async_add_planned_load(
+    coordinator: Any,
+    *,
+    load_type: str,
+    start: datetime,
+    minutes: int,
+    power_kw: float,
+    now: Callable[[], datetime],
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> PlannedLoad:
+    """Tell Sigen AI about a load in advance and return it as mySigen lists it.
+
+    It is only a forecast: no appliance is started. `start` and `now` are the
+    plant's local time without a time zone, as mySigen takes them. The same
+    load at the same time is not added twice.
+    """
+    code = PLANNED_LOAD_TYPES.get(load_type)
+    if code is None:
+        raise CommandRefused(f"Load type {load_type!r} is not available.")
+    if not 0 < power_kw <= MAX_PLANNED_LOAD_KW:
+        raise CommandRefused(f"The power must be above 0 and at most {MAX_PLANNED_LOAD_KW:g} kW.")
+    wanted = PlannedLoad(code, start, minutes, round(float(power_kw), 2))
+    _check_planned_time(start, minutes, now())
+    listed: list[PlannedLoad] = []
+
+    def expected(loads: Any) -> bool:
+        listed[:] = [load for load in loads if load.same_plan(wanted)]
+        return bool(listed)
+
+    await _change_setting(
+        coordinator,
+        "planned_load_add",
+        read=_sigen_ai_read(
+            coordinator, "Planning a load", coordinator.session.async_planned_loads),
+        send=lambda _current: coordinator.session.async_add_planned_load(wanted),
+        expected=expected,
+        publish=lambda _loads: None,
+        sleep=sleep,
+        # Checked again after waiting in line and reading.
+        before=lambda _loads: _check_planned_time(start, minutes, now()),
+        readbacks=3,
+    )
+    return listed[0]
+
+
+async def async_remove_planned_load(
+    coordinator: Any,
+    *,
+    event_id: str,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Remove one planned load, in any operating mode."""
+    found = False
+
+    async def read() -> Any:
+        nonlocal found
+        loads = await coordinator.session.async_planned_loads()
+        if not found and all(load.event_id != event_id for load in loads):
+            raise CommandRefused("mySigen lists no planned load with that ID. Nothing was sent.")
+        found = True
+        return loads
+
+    return await _change_setting(
+        coordinator,
+        "planned_load_remove",
+        read=read,
+        send=lambda _current: coordinator.session.async_remove_planned_load(event_id),
+        expected=lambda loads: all(load.event_id != event_id for load in loads),
+        publish=lambda _loads: None,
+        sleep=sleep,
+        readbacks=3,
+    )
+
+
+async def async_get_planned_loads(coordinator: Any) -> tuple[PlannedLoad, ...]:
+    """List the planned loads. Only reads, so control may be off."""
+    async with coordinator.command_lock:
+        if wait := coordinator.rate_limit_wait:
+            raise CommandRefused(f"mySigen asked for a pause; try again in {wait:.0f} s.")
+        try:
+            return await coordinator.session.async_planned_loads()
+        except MySigenRateLimitError as err:
+            coordinator.note_rate_limit(err)
+            raise CommandRefused("mySigen is limiting requests.") from err
+        except MySigenError as err:
+            raise CommandRefused(f"Could not read the planned loads ({err}).") from err
 
 
 async def async_set_smart_load(

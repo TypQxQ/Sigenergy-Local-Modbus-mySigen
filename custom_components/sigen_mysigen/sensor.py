@@ -158,6 +158,9 @@ MODULE_READINGS: dict[str, _ModuleReading] = {
     ),
 }
 
+# Entity key -> which price of the list it shows.
+PRICES = {"electricity_buy_price": "buy", "electricity_sell_price": "sell"}
+
 # Removed because the Modbus integration already provides them.
 _REMOVED = ("gateway_grid_frequency", "gateway_grid_contactor")
 
@@ -181,6 +184,7 @@ async def async_setup_entry(
         BatteryOverrideEnd(coordinator, "battery_override_end"),
         LastUpdate(coordinator, "last_update"),
         LastCommand(coordinator, "battery_override_command"),
+        *(ElectricityPrice(coordinator, key) for key in PRICES),
     ]
     if coordinator.has_dc_charger:
         entities += [
@@ -305,6 +309,40 @@ class LastCommand(MySigenEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, str] | None:
         command = self.coordinator.last_command
         return {"action": command["action"], "at": command["at"]} if command else None
+
+
+class ElectricityPrice(MySigenEntity, SensorEntity):
+    """What one kWh costs, or pays, now, for the Energy dashboard's cost.
+
+    mySigen's list does not name its currency; it is the plant's own, so the
+    one set in Home Assistant is used. Without a device class: Home Assistant
+    has none for a price per kWh.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 4
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.coordinator.shown_prices.add(self.unique_id)
+        # Show the price now rather than after the next poll.
+        await self.coordinator.async_request_refresh()
+
+    async def async_will_remove_from_hass(self) -> None:
+        self.coordinator.shown_prices.discard(self.unique_id)
+        await super().async_will_remove_from_hass()
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.prices_known
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        return f"{self.coordinator.hass.config.currency}/{UnitOfEnergy.KILO_WATT_HOUR}"
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.price_now(PRICES[self.translation_key])
 
 
 class _GatewayEntity(MySigenEntity, SensorEntity):

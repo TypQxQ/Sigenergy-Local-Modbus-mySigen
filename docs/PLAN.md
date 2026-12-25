@@ -7,7 +7,7 @@
 **What works today, what needs your help, and what comes next.**
 
 ![Working and tested](https://img.shields.io/badge/working_%26_tested-8-2ea44f?style=for-the-badge)
-![Needs testers](https://img.shields.io/badge/needs_testers-12-f0a500?style=for-the-badge)
+![Needs testers](https://img.shields.io/badge/needs_testers-15-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
 <sub>Updated 25 December 2026 · version 0.2.0b4</sub>
@@ -39,7 +39,9 @@
 | ☀️ | **Surplus solar priority** | New in 0.2.0 Beta 3: DC charger or battery first; not yet tried on a plant |
 | 🗂️ | **Custom profiles** | New in 0.2.0 Beta 3: choose the app's own profiles as operating mode; not yet tried on a plant, and it is unknown whether profiles are shared between accounts |
 | 🪫 | **Peak shaving reserved level** | New in 0.2.0 Beta 3: change the battery level kept for peak shaving; tried on one plant only |
-| 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes, the cut-off and grid charging (new in 0.2.0 Beta 3) are untried |
+| 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes, the cut-off and grid charging (new in 0.2.0 Beta 3) are untried, as is choosing 1 phase, 3 phases or automatic (new after 0.2.0) |
+| 📅 | **Planned loads** | New after 0.2.0: tell Sigen AI in advance about a large load; not yet tried on a plant, and it is unknown how much Sigen AI adapts |
+| 💰 | **Electricity prices** | New after 0.2.0: the buy and sell price now, for the Energy dashboard; not yet read from a plant |
 | 💡 | **Smart loads** | On/off switches and Auto/Manual control for SigenStor and Gateway ports; each tried on one plant only |
 | 🎯 | **Sigen AI strategy preference** | Profit Max, Balanced Energy or Self-use First; tried on one plant only |
 | 🏖️ | **Sigen AI vacation mode** | A switch, as in the app; switched on one plant only |

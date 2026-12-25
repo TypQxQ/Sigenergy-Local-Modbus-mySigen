@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Ładowanie samochodu",
+        "heat_pump": "Pompa ciepła",
+        "hot_water": "Ciepła woda",
+        "floor_heating": "Ogrzewanie podłogowe",
+        "heating_and_cooling": "Ogrzewanie i chłodzenie",
+        "air_conditioner": "Klimatyzator",
+        "pool_pump": "Pompa basenowa",
+        "washing_machine": "Pralka",
+        "tumble_dryer": "Suszarka bębnowa",
+        "dishwasher": "Zmywarka",
+        "oven": "Piekarnik",
+        "other": "Inne"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Automatyczny",
           "manual": "Ręczny"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Cena zakupu energii (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Cena sprzedaży energii (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Automatyczny",
           "manual": "Ręczny"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "Fazy ładowania AC (mySigen)",
+        "state": {
+          "one_phase": "1 faza",
+          "three_phases": "3 fazy",
+          "auto": "Automatycznie, 1 lub 3 fazy"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Anuluj wymuszenie baterii",
       "description": "Kończy trwające wymuszenie baterii, także uruchomione w aplikacji mySigen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Połączenie mySigen",
+          "description": "Którego połączenia użyć. Można pominąć, gdy jest tylko jedno."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Dodaj planowane obciążenie",
+      "description": "Uprzedza Sigen AI o dużym poborze, na przykład ładowaniu samochodu, aby mogła zaplanować pracę baterii. To tylko prognoza: żadne urządzenie nie jest uruchamiane. Działa tylko w trybie Sigen AI.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Połączenie mySigen",
+          "description": "Którego połączenia użyć. Można pominąć, gdy jest tylko jedno."
+        },
+        "type": {
+          "name": "Rodzaj obciążenia",
+          "description": "Czym jest obciążenie."
+        },
+        "start": {
+          "name": "Początek",
+          "description": "Kiedy zaczyna się obciążenie, o pełnym kwadransie."
+        },
+        "duration": {
+          "name": "Czas trwania",
+          "description": "Minuty, co 15. Obciążenie musi się skończyć najpóźniej jutro o północy."
+        },
+        "power": {
+          "name": "Moc",
+          "description": "Oczekiwana moc w kW."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Usuń planowane obciążenie",
+      "description": "Usuwa jedno planowane obciążenie, także dodane w aplikacji mySigen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Połączenie mySigen",
+          "description": "Którego połączenia użyć. Można pominąć, gdy jest tylko jedno."
+        },
+        "event_id": {
+          "name": "ID obciążenia",
+          "description": "event_id z akcji „Pobierz planowane obciążenia” lub „Dodaj planowane obciążenie”."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Pobierz planowane obciążenia",
+      "description": "Pokazuje obciążenia zgłoszone Sigen AI wraz z ich ID.",
       "fields": {
         "config_entry_id": {
           "name": "Połączenie mySigen",

@@ -13,8 +13,9 @@ import asyncio
 import base64
 import copy
 from dataclasses import dataclass, field as dataclass_field
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
+import math
 import re
 import time
 from typing import Any
@@ -79,6 +80,10 @@ MAX_OVERRIDE_MINUTES = 1440
 
 _TOKEN_PATH = "auth/oauth/token"
 _STATION_PATH = "device/owner/station/home"
+# The buy and sell prices of one day (`dt`), as the app's price curve shows them.
+# Found through tomhollander's SigCompanion (Apache License 2.0,
+# https://github.com/tomhollander/SigCompanion).
+_PRICES_PATH = "electricity-price/api/price-preview/home/{station_id}"
 # The misspelling is the service's own path.
 _OVERRIDE_PATH = "device/energy-profile/instant/manunal/{station_id}"
 _TOPOLOGY_PATH = "device/devicetreepanel/topology"
@@ -118,6 +123,11 @@ _DC_SETTING_PATH = "device/dcevse/charge/setting"
 _AC_MODE_PATH = "device/charge/mode/ac"
 _AC_SUPPORT_PATH = "device/charge/mode/support/mode"
 _AC_LIVE_PATH = "device/acevse/charge/realtime"
+# The AC charger's phases. Found by YpsilonTM's sigenevcloud2mqtt (MIT License,
+# https://github.com/YpsilonTM/homeassistant-addons); the rules for a change
+# are the ones in the mySigen web app's code.
+_AC_OUTPUT_PATH = "device/acevse/more-setting/{station_id}"
+_AC_OUTPUT_WRITE_PATH = "device/acevse/more-setting"
 _DC_V2X_PATH = "device/station-v2x/select"
 # The station's energy profile, which holds who gets surplus solar first. The
 # paths, codes and the form of the write follow sigenergy2mqtt (MIT License,
@@ -144,6 +154,13 @@ _SMART_LOAD_MODE_PATH = "device/tp-device/smart-loads/control-mode"
 # operating mode, as it was.
 _AI_SETTINGS_PATH = "simulation/strategy/get/aiSettingsInfo"
 _AI_SETTINGS_WRITE_PATH = "simulation/strategy/modify/strategyMode"
+# Loads Sigen AI is told about in advance, the app's Spike Load. Found by
+# hanskusters' home-assistant-sigencloud (MIT License,
+# https://github.com/hanskusters/home-assistant-sigencloud); the types and
+# limits are the ones in the mySigen web app's code.
+_PLANNED_LOADS_PATH = "prediction/aipv/prediction/get/automationLoadRecord/{station_id}"
+_PLANNED_LOAD_ADD_PATH = "prediction/aipv/prediction/modify/predictLoad"
+_PLANNED_LOAD_REMOVE_PATH = "prediction/aipv/prediction/del/automationLoad"
 # Storm Watch's switch and current alerts. Read from a real plant; alert
 # fields are from the mySigen web app's code.
 _STORM_WATCH_PATH = "device/storm_watch/alert/status/query"
@@ -160,6 +177,7 @@ AC_CHARGER_PROBES: tuple[tuple[str, str], ...] = (
     ("charge_mode", "device/acevse/charge/mode"),
     ("charge_mode_ac", "device/charge/mode/ac"),
     ("live", "device/acevse/charge/realtime"),
+    ("output", _AC_OUTPUT_PATH),
 )
 # Fields that hold codes and settings, kept as values in the diagnostics.
 AC_CHARGER_KEEP = frozenset({
@@ -169,7 +187,8 @@ AC_CHARGER_KEEP = frozenset({
     "priority", "allowsDischargePower", "vehicleDischargeCutoffSoc",
     "minimumDischargeCutoffSoc", "maximumDischargeCutoffSoc", "seccRunState",
     "chargingStartMethod", "runningTime", "singleChargingPower",
-    "timeRemainingOnCharging",
+    "timeRemainingOnCharging", "phaseType", "phaseAutoSwitch", "meterPhase",
+    "isSupportThreePhase", "runStatus",
 })
 _LABEL_KEYS = ("paramKey", "key")
 _NUMBER_WITH_UNIT = re.compile(r"(-?\d+(?:\.\d+)?)\s*([A-Za-z]*)")
@@ -1000,6 +1019,72 @@ def parse_ac_session_energy(data: Any) -> float | None:
     return None
 
 
+# How many phases the AC charger charges with. "auto" switches by itself.
+AC_PHASES = ("one_phase", "three_phases", "auto")
+_ONE_PHASE, _THREE_PHASES = 0, 1
+# The charger's run status while a car is charging.
+_AC_CHARGING = 3
+
+
+@dataclass(frozen=True)
+class AcOutput:
+    """The phases the AC charger uses, from `device/acevse/more-setting`.
+
+    As in the app, switching by itself only counts together with three phases.
+    """
+
+    raw: dict[str, Any]
+
+    @property
+    def phase_type(self) -> int | None:
+        return _int_or_none(self.raw.get("phaseType"))
+
+    @property
+    def auto_switch(self) -> bool | None:
+        """Whether switching by itself is on; None when it isn't offered."""
+        return _flag(self.raw.get("phaseAutoSwitch"))
+
+    @property
+    def phases(self) -> str | None:
+        if self.phase_type == _ONE_PHASE:
+            return "one_phase"
+        if self.phase_type == _THREE_PHASES:
+            return "auto" if self.auto_switch else "three_phases"
+        return None
+
+    @property
+    def offered(self) -> list[str]:
+        """What the charger can be set to."""
+        if _flag(self.raw.get("isSupportThreePhase")) is False:
+            return ["one_phase"]
+        return list(AC_PHASES if self.auto_switch is not None else AC_PHASES[:2])
+
+    @property
+    def charging(self) -> bool:
+        return _int_or_none(self.raw.get("runStatus")) == _AC_CHARGING
+
+    @property
+    def meter_phase_known(self) -> bool:
+        """The app asks for the metered phase before one phase can be chosen."""
+        return _int_or_none(self.raw.get("meterPhase")) is not None
+
+    def changes(self, phases: str) -> dict[str, int]:
+        """The fields that differ from what is asked for."""
+        wanted_type = _ONE_PHASE if phases == "one_phase" else _THREE_PHASES
+        changes = {}
+        if self.phase_type != wanted_type:
+            changes["outputMode"] = wanted_type
+        if self.auto_switch is not None and self.auto_switch != (phases == "auto"):
+            changes["phaseAutoSwitch"] = int(phases == "auto")
+        return changes
+
+
+def parse_ac_output(data: Any) -> AcOutput | None:
+    if not isinstance(data, dict) or _int_or_none(data.get("phaseType")) is None:
+        return None
+    return AcOutput(dict(data))
+
+
 def parse_soc_range(data: Any) -> tuple[int, int] | None:
     """The charge levels the charge limit may take.
 
@@ -1110,6 +1195,95 @@ def smart_load_read_due(
     return now - read_at >= interval
 
 
+@dataclass(frozen=True)
+class PricePoint:
+    """The prices per kWh from one time on; None where mySigen gives none."""
+
+    # The plant's local time, without a time zone, as mySigen gives it.
+    start: datetime
+    buy: float | None
+    sell: float | None
+
+
+@dataclass(frozen=True)
+class DayPrices:
+    """The prices mySigen lists for one day, in time order."""
+
+    day: date
+    points: tuple[PricePoint, ...]
+
+    def at(self, now: datetime) -> PricePoint | None:
+        """The prices that apply at a local time without a time zone."""
+        if now.date() != self.day:
+            return None
+        return next((point for point in reversed(self.points) if point.start <= now), None)
+
+    @property
+    def listed_until(self) -> datetime:
+        """Until when the list surely says something.
+
+        The last price is taken to last as long as the one before it. A
+        single price is a fixed one, for the whole day.
+        """
+        end = datetime.combine(self.day, datetime.min.time()) + timedelta(days=1)
+        if len(self.points) < 2:
+            return end
+        last = self.points[-1].start
+        return min(end, last + (last - self.points[-2].start))
+
+
+def parse_day_prices(data: Any, day: date) -> DayPrices | None:
+    """The day's prices; None when the answer has no readable price list."""
+    rows = data.get("pricePoints") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        return None
+    points: dict[datetime, PricePoint] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            start = datetime.fromisoformat(str(row.get("localTime")))
+        except ValueError:
+            continue
+        buy, sell = _price(row.get("buyPrice")), _price(row.get("sellPrice"))
+        start = start.replace(tzinfo=None)
+        if start.date() != day or (buy is None and sell is None):
+            continue
+        points[start] = PricePoint(start, buy, sell)
+    if rows and not points:
+        return None
+    return DayPrices(day, tuple(points[start] for start in sorted(points)))
+
+
+def _price(value: Any) -> float | None:
+    """A price, which may be negative; the app takes it as a number or a text."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        price = float(value)
+    except ValueError:
+        return None
+    return price if math.isfinite(price) else None
+
+
+def prices_read_due(
+    prices: DayPrices | None, *, now: datetime, since_read: float,
+    interval: float, shortest: float,
+) -> bool:
+    """Whether the price list should be read again.
+
+    Every `interval` seconds, and at once on a new day. When the list has
+    run out before the day has, every `shortest` seconds instead.
+    """
+    if since_read >= interval:
+        return True
+    if prices is None:
+        return False
+    if now.date() != prices.day:
+        return True
+    return bool(prices.points) and now >= prices.listed_until and since_read >= shortest
+
+
 def read_retry_wait(failures: int, *, start: float, longest: float) -> float:
     """How long to wait after this many failed reads in a row.
 
@@ -1218,6 +1392,83 @@ def parse_ai_settings(data: Any) -> AiSettings | None:
         data.get("showHolidayMode") is not False,
         strategy if strategy in AI_STRATEGIES.values() else None,
     )
+
+
+# The appliances a planned load can be, by the code mySigen uses. The app has
+# more; the ones left out use little power.
+PLANNED_LOAD_TYPES: dict[str, int] = {
+    "car_charging": 4,
+    "heat_pump": 8,
+    "hot_water": 10,
+    "floor_heating": 6,
+    "heating_and_cooling": 9,
+    "air_conditioner": 1,
+    "pool_pump": 14,
+    "washing_machine": 3,
+    "tumble_dryer": 0,
+    "dishwasher": 2,
+    "oven": 13,
+    "other": 23,
+}
+# The app plans in steps of a quarter of an hour, up to midnight tomorrow.
+PLANNED_LOAD_STEP = 15
+MAX_PLANNED_LOAD_MINUTES = 2 * 24 * 60
+MAX_PLANNED_LOAD_KW = 100.0
+
+
+@dataclass(frozen=True)
+class PlannedLoad:
+    """A load Sigen AI knows about in advance. `start` is the plant's local time."""
+
+    type_code: int | None
+    start: datetime
+    minutes: int
+    power_kw: float
+    event_id: str | None = None
+
+    @property
+    def type_name(self) -> str | None:
+        return next(
+            (name for name, code in PLANNED_LOAD_TYPES.items() if code == self.type_code), None
+        )
+
+    @property
+    def end(self) -> datetime:
+        return self.start + timedelta(minutes=self.minutes)
+
+    def same_plan(self, other: PlannedLoad) -> bool:
+        """Whether both are the same load at the same time, whatever their ID."""
+        return (self.type_code, self.start, self.minutes, round(self.power_kw, 2)) == (
+            other.type_code, other.start, other.minutes, round(other.power_kw, 2)
+        )
+
+
+def parse_planned_loads(data: Any) -> tuple[PlannedLoad, ...] | None:
+    """The planned loads; None unless every one could be read.
+
+    A list with an unreadable row can't show that a load is missing from it.
+    """
+    if data is None:
+        return ()
+    if not isinstance(data, list):
+        return None
+    loads = []
+    for row in data:
+        if not isinstance(row, dict) or row.get("eventId") in (None, ""):
+            return None
+        minutes, power = _int_or_none(row.get("duration")), _float_or_none(row.get("power"))
+        try:
+            start = datetime.strptime(
+                f"{row.get('startDate')} {str(row.get('startTime'))[:5]}", "%Y-%m-%d %H:%M"
+            )
+        except ValueError:
+            return None
+        if minutes is None or power is None:
+            return None
+        loads.append(PlannedLoad(
+            _int_or_none(row.get("loadType")), start, minutes, power, str(row["eventId"])
+        ))
+    return tuple(sorted(loads, key=lambda load: load.start))
 
 
 @dataclass(frozen=True)
@@ -1992,6 +2243,31 @@ class MySigenSession:
             "stationId": await self._async_station_number(), "snCode": self.ac_serial, **body,
         }, method="POST")
 
+    async def async_ac_output(self) -> AcOutput | None:
+        """How many phases the AC charger uses."""
+        if self.ac_serial is None:
+            raise MySigenConnectionError("AC charger phases: no AC charger")
+        return parse_ac_output(await self._async_get(
+            "AC charger phases",
+            _AC_OUTPUT_PATH.format(station_id=await self.async_station_id()),
+            {"snCode": self.ac_serial},
+        ))
+
+    async def async_set_ac_output(self, changes: dict[str, int]) -> None:
+        """Change the AC charger's phases. Sent once.
+
+        As the app sends it: null for every setting that stays as it is.
+        """
+        if self.ac_serial is None:
+            raise MySigenRejectedError("set AC charger phases: not sent, no AC charger")
+        await self._async_put("set AC charger phases", _AC_OUTPUT_WRITE_PATH, {
+            "chargingOutputCurrent": None, "outputMode": None, "dlmStatus": None,
+            "meterPhase": None, "homeCircuitBreaker": None, "phaseAutoSwitch": None,
+            "offGridCharge": None,
+            "stationId": await self._async_station_number(), "snCode": self.ac_serial,
+            **changes,
+        }, method="POST")
+
     @property
     def dc_serial(self) -> str | None:
         """The first DC charger mySigen lists for the station; None without one."""
@@ -2339,8 +2615,9 @@ class MySigenSession:
 
     async def async_ac_charger_raw(self, name: str, serial: str) -> Any:
         """One AC charger answer as mySigen returns it, for diagnostics."""
-        path = dict(AC_CHARGER_PROBES)[name]
-        params = {"stationId": await self.async_station_id(), "snCode": serial}
+        station_id = await self.async_station_id()
+        path = dict(AC_CHARGER_PROBES)[name].format(station_id=station_id)
+        params = {"stationId": station_id, "snCode": serial}
         if name == "supported_modes":
             params["deviceType"] = str(AC_CHARGER_DEVICE_TYPE)
         return await self._async_get(f"AC charger {name}", path, params)
@@ -2447,6 +2724,43 @@ class MySigenSession:
             "enableAiPeakShaving": None,
             "enableHolidayMode": None,
         }, method="POST")
+
+    async def async_planned_loads(self) -> tuple[PlannedLoad, ...]:
+        """The loads Sigen AI has been told about."""
+        station_id = await self.async_station_id()
+        loads = parse_planned_loads(await self._async_get(
+            "planned loads", _PLANNED_LOADS_PATH.format(station_id=station_id),
+            {"stationId": station_id},
+        ))
+        if loads is None:
+            raise MySigenConnectionError("planned loads: the answer could not be read")
+        return loads
+
+    async def async_add_planned_load(self, load: PlannedLoad) -> None:
+        """Tell Sigen AI about a load. Sent once."""
+        await self._async_put("add planned load", _PLANNED_LOAD_ADD_PATH, {
+            "stationId": await self._async_station_number(),
+            "loadType": load.type_code,
+            "startTime": load.start.strftime("%H:%M"),
+            "startDate": load.start.strftime("%Y-%m-%d"),
+            "duration": load.minutes,
+            "power": load.power_kw,
+        }, method="POST")
+
+    async def async_remove_planned_load(self, event_id: str) -> None:
+        """Remove one planned load, with the values in the query string. Sent once."""
+        await self._async_put(
+            "remove planned load", _PLANNED_LOAD_REMOVE_PATH, None, method="POST",
+            params={"stationId": await self.async_station_id(), "eventId": event_id},
+        )
+
+    async def async_day_prices(self, day: date) -> DayPrices | None:
+        """The electricity prices of one day, in the plant's local time."""
+        return parse_day_prices(await self._async_get(
+            "electricity prices",
+            _PRICES_PATH.format(station_id=await self.async_station_id()),
+            {"dt": day.isoformat()},
+        ), day)
 
     async def async_storm_watch(self) -> StormWatch | None:
         """Storm Watch's switch and the alerts it lists now."""

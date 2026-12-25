@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Auton lataus",
+        "heat_pump": "Lämpöpumppu",
+        "hot_water": "Lämmin vesi",
+        "floor_heating": "Lattialämmitys",
+        "heating_and_cooling": "Lämmitys ja jäähdytys",
+        "air_conditioner": "Ilmastointilaite",
+        "pool_pump": "Uima-allaspumppu",
+        "washing_machine": "Pyykinpesukone",
+        "tumble_dryer": "Kuivausrumpu",
+        "dishwasher": "Astianpesukone",
+        "oven": "Uuni",
+        "other": "Muu"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Automaattinen",
           "manual": "Manuaalinen"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Sähkön ostohinta (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Sähkön myyntihinta (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Automaattinen",
           "manual": "Manuaalinen"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "AC-latauksen vaiheet (mySigen)",
+        "state": {
+          "one_phase": "1 vaihe",
+          "three_phases": "3 vaihetta",
+          "auto": "Automaattinen, 1 tai 3 vaihetta"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Peruuta akun tilapäinen ohjaus",
       "description": "Lopettaa käynnissä olevan akun tilapäisen ohjauksen, myös mySigen-sovelluksessa käynnistetyn.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-yhteys",
+          "description": "Käytettävä yhteys. Voidaan jättää pois, kun yhteyksiä on vain yksi."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Lisää suunniteltu kuorma",
+      "description": "Kertoo Sigen AI:lle etukäteen suuresta kuormasta, kuten auton latauksesta, jotta se voi suunnitella akun käytön sen mukaan. Se on vain ennuste: mitään laitetta ei käynnistetä. Toimii vain Sigen AI -tilassa.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-yhteys",
+          "description": "Käytettävä yhteys. Voidaan jättää pois, kun yhteyksiä on vain yksi."
+        },
+        "type": {
+          "name": "Kuorman tyyppi",
+          "description": "Mikä kuorma on."
+        },
+        "start": {
+          "name": "Alku",
+          "description": "Milloin kuorma alkaa, tasavartilta."
+        },
+        "duration": {
+          "name": "Kesto",
+          "description": "Minuutteina, 15 minuutin välein. Kuorman on päätyttävä viimeistään huomenna keskiyöllä."
+        },
+        "power": {
+          "name": "Teho",
+          "description": "Odotettu teho kilowatteina."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Poista suunniteltu kuorma",
+      "description": "Poistaa yhden suunnitellun kuorman, myös mySigen-sovelluksessa lisätyn.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-yhteys",
+          "description": "Käytettävä yhteys. Voidaan jättää pois, kun yhteyksiä on vain yksi."
+        },
+        "event_id": {
+          "name": "Kuorman tunnus",
+          "description": "event_id toiminnosta \"Hae suunnitellut kuormat\" tai \"Lisää suunniteltu kuorma\"."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Hae suunnitellut kuormat",
+      "description": "Luettelee Sigen AI:lle ilmoitetut kuormat ja niiden tunnukset.",
       "fields": {
         "config_entry_id": {
           "name": "mySigen-yhteys",

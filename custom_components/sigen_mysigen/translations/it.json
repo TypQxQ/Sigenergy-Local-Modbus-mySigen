@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Ricarica dell'auto",
+        "heat_pump": "Pompa di calore",
+        "hot_water": "Acqua calda",
+        "floor_heating": "Riscaldamento a pavimento",
+        "heating_and_cooling": "Riscaldamento e raffrescamento",
+        "air_conditioner": "Climatizzatore",
+        "pool_pump": "Pompa della piscina",
+        "washing_machine": "Lavatrice",
+        "tumble_dryer": "Asciugatrice",
+        "dishwasher": "Lavastoviglie",
+        "oven": "Forno",
+        "other": "Altro"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Automatica",
           "manual": "Manuale"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Prezzo di acquisto dell'elettricità (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Prezzo di vendita dell'elettricità (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Automatica",
           "manual": "Manuale"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "Fasi di ricarica AC (mySigen)",
+        "state": {
+          "one_phase": "1 fase",
+          "three_phases": "3 fasi",
+          "auto": "Automatico, 1 o 3 fasi"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Annulla la forzatura batteria",
       "description": "Termina la forzatura batteria in corso, anche se avviata nell'app mySigen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Connessione mySigen",
+          "description": "Quale connessione usare. Può essere omessa quando ce n'è una sola."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Aggiungi carico previsto",
+      "description": "Avvisa in anticipo Sigen AI di un grande consumo, come la ricarica dell'auto, così può pianificare la batteria. È solo una previsione: nessun apparecchio viene avviato. Funziona solo in modalità Sigen AI.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Connessione mySigen",
+          "description": "Quale connessione usare. Può essere omessa quando ce n'è una sola."
+        },
+        "type": {
+          "name": "Tipo di carico",
+          "description": "Di quale consumo si tratta."
+        },
+        "start": {
+          "name": "Inizio",
+          "description": "Quando inizia il consumo, a un quarto d'ora esatto."
+        },
+        "duration": {
+          "name": "Durata",
+          "description": "Minuti, a passi di 15. Il consumo deve terminare entro la mezzanotte di domani."
+        },
+        "power": {
+          "name": "Potenza",
+          "description": "Potenza prevista in kW."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Rimuovi carico previsto",
+      "description": "Rimuove un carico previsto, anche se aggiunto nell'app mySigen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Connessione mySigen",
+          "description": "Quale connessione usare. Può essere omessa quando ce n'è una sola."
+        },
+        "event_id": {
+          "name": "ID del carico",
+          "description": "L'event_id da \"Ottieni carichi previsti\" o \"Aggiungi carico previsto\"."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Ottieni carichi previsti",
+      "description": "Elenca i carichi comunicati a Sigen AI, con i loro ID.",
       "fields": {
         "config_entry_id": {
           "name": "Connessione mySigen",

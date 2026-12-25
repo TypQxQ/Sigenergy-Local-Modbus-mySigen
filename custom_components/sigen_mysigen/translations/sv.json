@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Billaddning",
+        "heat_pump": "Värmepump",
+        "hot_water": "Varmvatten",
+        "floor_heating": "Golvvärme",
+        "heating_and_cooling": "Värme och kyla",
+        "air_conditioner": "Luftkonditionering",
+        "pool_pump": "Poolpump",
+        "washing_machine": "Tvättmaskin",
+        "tumble_dryer": "Torktumlare",
+        "dishwasher": "Diskmaskin",
+        "oven": "Ugn",
+        "other": "Annat"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Automatiskt",
           "manual": "Manuellt"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Elpris köp (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Elpris sälj (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Automatiskt",
           "manual": "Manuellt"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "AC-laddning, faser (mySigen)",
+        "state": {
+          "one_phase": "1 fas",
+          "three_phases": "3 faser",
+          "auto": "Automatiskt, 1 eller 3 faser"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Avbryt batteriöverstyrning",
       "description": "Avslutar den pågående batteriöverstyrningen, även en som startats i mySigen-appen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-anslutning",
+          "description": "Vilken anslutning som ska användas. Kan utelämnas när det bara finns en."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Lägg till planerad last",
+      "description": "Berättar i förväg för Sigen AI om en stor last, till exempel laddning av bilen, så att den kan planera batteriet efter den. Det är bara en prognos: ingen apparat startas. Fungerar bara i läget Sigen AI.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-anslutning",
+          "description": "Vilken anslutning som ska användas. Kan utelämnas när det bara finns en."
+        },
+        "type": {
+          "name": "Typ av last",
+          "description": "Vad lasten är."
+        },
+        "start": {
+          "name": "Start",
+          "description": "När lasten startar, på en jämn kvart."
+        },
+        "duration": {
+          "name": "Längd",
+          "description": "Minuter, i steg om 15. Lasten måste sluta senast vid midnatt i morgon."
+        },
+        "power": {
+          "name": "Effekt",
+          "description": "Förväntad effekt i kW."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Ta bort planerad last",
+      "description": "Tar bort en planerad last, även en som lagts till i mySigen-appen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-anslutning",
+          "description": "Vilken anslutning som ska användas. Kan utelämnas när det bara finns en."
+        },
+        "event_id": {
+          "name": "Lastens ID",
+          "description": "event_id från \"Hämta planerade laster\" eller \"Lägg till planerad last\"."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Hämta planerade laster",
+      "description": "Listar de laster som Sigen AI har fått veta om, med deras ID.",
       "fields": {
         "config_entry_id": {
           "name": "mySigen-anslutning",

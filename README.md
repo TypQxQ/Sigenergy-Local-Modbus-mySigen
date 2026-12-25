@@ -25,6 +25,8 @@ An add-on for [Sigenergy ESS](https://github.com/TypQxQ/Sigenergy-Local-Modbus) 
 | 🚗 | **DC charger** | Charging mode, stop level, battery boost and its cut-off level, whether it or the battery gets surplus solar first, and letting the car power the home (V2X). |
 | 🔋 | **AC charger** | Charging mode, battery boost and its cut-off level, charging from the grid and its max power, and the energy of each charging session. |
 | 💡 | **Smart loads** | Switch each smart load on the SigenStor or Gateway on or off. |
+| 📅 | **Planned loads** | Tell Sigen AI in advance about a large load, such as charging the car at night. |
+| 💰 | **Electricity prices** | The buy and sell price right now, ready for the Energy dashboard. |
 | 🌪️ | **Storm Watch** | Know when Storm Watch is charging the battery full for a weather alert. |
 | ☀️ | **PV string names** | Your PV strings get the names you gave them in the app. |
 | 📈 | **Gateway** | Voltage peaks and dips, phase order and generator readings. Grid voltage and current on every phase where Sigenergy ESS doesn't read them over Modbus. |
@@ -70,6 +72,6 @@ Every change is checked first, sent once, and only counts when the plant shows i
 📖 [Full guide](docs/USAGE.md) · 🗺️ [Roadmap](docs/PLAN.md) · 🧪 [Join the test](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38) · 🐛 [Report a problem](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/issues)
 
 <sub>Unofficial and not affiliated with Sigenergy. It uses mySigen's private interface, which can change at any time.<br>
-MIT licensed · request formats follow <a href="https://github.com/solidfox/sigenergy-cloud">solidfox/sigenergy-cloud</a></sub>
+MIT licensed · request formats follow <a href="https://github.com/solidfox/sigenergy-cloud">solidfox/sigenergy-cloud</a>, <a href="https://github.com/hanskusters/home-assistant-sigencloud">hanskusters/home-assistant-sigencloud</a>, <a href="https://github.com/YpsilonTM/homeassistant-addons">YpsilonTM/homeassistant-addons</a> and <a href="https://github.com/tomhollander/SigCompanion">tomhollander/SigCompanion</a></sub>
 
 </div>

@@ -7,7 +7,7 @@
 **Every entity and control, and how each change is checked.**<br>
 New here? Start with the [README](../README.md).
 
-📊 [Entities](#-entities) · 🔋 [Modules](#-battery-modules) · 🔋 [Overrides](#-battery-overrides) · ⚙️ [Settings](#️-settings-that-stay) · 🔌 [Off-grid](#-disconnecting-from-the-grid) · 🚗 [DC charger](#-dc-charger) · 🔋 [AC charger](#-ac-charger) · 💡 [Smart loads](#-smart-loads) · ☀️ [PV names](#️-pv-string-names) · 🛡️ [Safety](#️-how-changes-are-checked) · 🩺 [Help](#-troubleshooting)
+📊 [Entities](#-entities) · 🔋 [Modules](#-battery-modules) · 🔋 [Overrides](#-battery-overrides) · ⚙️ [Settings](#️-settings-that-stay) · 🔌 [Off-grid](#-disconnecting-from-the-grid) · 🚗 [DC charger](#-dc-charger) · 🔋 [AC charger](#-ac-charger) · 💡 [Smart loads](#-smart-loads) · 📅 [Planned loads](#-planned-loads) · 💰 [Prices](#-electricity-prices) · ☀️ [PV names](#️-pv-string-names) · 🛡️ [Safety](#️-how-changes-are-checked) · 🩺 [Help](#-troubleshooting)
 
 </div>
 
@@ -51,6 +51,9 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 | ✅ | AC charging session energy | kWh charged in the current session, or the last one after it ends; starts again at 0 with the next session. Not for the Energy dashboard: use the charger's total energy from Sigenergy ESS for that |
 | | **Storm Watch** | <sub>only where mySigen shows Storm Watch for your plant</sub> |
 | ✅ | Storm Watch alert | On while Storm Watch lists a weather alert that hasn't ended. Storm Watch then charges the battery full and holds it there. The attributes show the `weather`, when charging starts (`charging_start`), the weather's `onset` and the alert's `end`, whether the battery is `charged_full`, and whether Storm Watch is switched on (`storm_watch_enabled`). Read every ten minutes. |
+| | **Electricity prices** | <sub>read-only, also with control off</sub> |
+| ✅ | Electricity buy price | What one kWh from the grid costs right now, see [Electricity prices](#-electricity-prices) |
+| ✅ | Electricity sell price | What one kWh sent to the grid pays right now |
 | | **Peak shaving** | <sub>read-only, also with control off</sub> |
 | ✅ | Peak shaving active | On when peak shaving is switched on in the app. The attributes show the `reserved_soc` (%), how many `time_slots` there are, and each slot in `slots`: its `days` (mySigen's day numbers 1 to 7), `start`, `end` and grid limit `limit_kw`. Read every ten minutes. To change it, see [Settings that stay](#️-settings-that-stay). |
 
@@ -224,11 +227,20 @@ When mySigen lists an AC charger, its sensors appear by themselves. With **Allow
 | 🔒 | AC battery boost cut-off | Number, % | Battery boost stops when the home battery reaches this level |
 | ⚡ | Allow AC charging from grid | Switch | The car may also be charged from the grid, up to the max grid power below. mySigen needs a power to switch it on, so set that first |
 | 🎚️ | AC charging max grid power | Number, kW | The most grid power for the car, up to 22 kW. While grid charging is off, mySigen forgets it: the add-on then keeps the value in Home Assistant, sends nothing, and uses it when you switch grid charging on |
+| 🔀 | AC charging phases | Dropdown | 1 phase, 3 phases, or automatic switching between them, as far as the charger offers them |
 
 Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode, battery boost and grid charging exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes the levels mySigen allows for the plant, as in the app, or 0 to 100 % when it reports none. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
 
+**AC charging phases** follows the app's own rules. A change is refused, with nothing sent, when:
+
+- the charger is charging: stop it first. Only the automatic switching itself can be turned on or off meanwhile;
+- you choose automatic while the charging mode is *Charge now at full power*;
+- you choose 1 phase and mySigen doesn't know which phase is metered: choose 1 phase in the app the first time.
+
+The phases need a read of their own every ten minutes, so they are only read while the dropdown is enabled.
+
 > [!NOTE]
-> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes, the cut-off and the two grid charging controls have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes, the cut-off, the two grid charging controls and the phases have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## 💡 Smart loads
 
@@ -246,6 +258,45 @@ While a switch is enabled, the states are read at every update, so a change made
 
 > [!NOTE]
 > **Tried on one plant so far.** Have a smart load? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+
+## 📅 Planned loads
+
+Tell Sigen AI in advance about a large load, such as charging the car at 02:00, so it can plan the battery for it. This is **Spike Load** in the mySigen app. It is **only a forecast**: no appliance is started, so start the load yourself, for example in the same automation.
+
+```yaml
+action: sigen_mysigen.add_planned_load
+data:
+  type: car_charging
+  start: "2026-12-26 02:00:00"  # local time, on a quarter of an hour
+  duration: 180                 # minutes, in steps of 15
+  power: 11                     # kW
+response_variable: planned      # optional: planned.event_id removes it again
+```
+
+| Action | What it does |
+| --- | --- |
+| `sigen_mysigen.add_planned_load` | Adds a load. The same load at the same time isn't added twice. Only in Sigen AI mode, and it must end by midnight tomorrow, as in the app. Needs **Allow battery control**. |
+| `sigen_mysigen.remove_planned_load` | Removes the load with that `event_id`, also one added in the app. Works in any mode. Needs **Allow battery control**. |
+| `sigen_mysigen.get_planned_loads` | Returns the list in `loads`, with each load's `event_id`, `type`, `start`, `end`, `duration` and `power`. Works with control off. |
+
+The types are `car_charging`, `heat_pump`, `hot_water`, `floor_heating`, `heating_and_cooling`, `air_conditioner`, `pool_pump`, `washing_machine`, `tumble_dryer`, `dishwasher`, `oven` and `other`. A type that can only be chosen in the app is listed without a `type`, with its number in `type_code`.
+
+Planned loads are read only when you use one of these actions, so they add no regular reads.
+
+> [!NOTE]
+> **Not tried on a plant yet**, and it isn't known how much Sigen AI changes its plan for such a load. The requests were found by [hanskusters/home-assistant-sigencloud](https://github.com/hanskusters/home-assistant-sigencloud).
+
+## 💰 Electricity prices
+
+**Electricity buy price** and **Electricity sell price** show what one kWh costs and pays right now, from the tariff set up in the mySigen app. To see your cost in Home Assistant, open the Energy dashboard's settings, edit your grid consumption (from Sigenergy ESS), choose **Use an entity with current price** and pick the buy price. Do the same with the sell price for the energy you return.
+
+- Home Assistant then works out the cost from the energy Modbus measures. A fixed daily fee isn't included, so the total can differ from the one in the app.
+- mySigen gives a list of prices for the day. The add-on reads it about once an hour and changes price by itself in between. If the list ends before the day does, it is read every ten minutes instead. Nothing is read while both sensors are disabled.
+- mySigen's list doesn't name a currency. The unit uses the currency set in Home Assistant, so check that it is the one your tariff uses.
+- The sensors are *unknown* when no tariff is set up in the app, and unavailable when today's prices couldn't be read.
+
+> [!NOTE]
+> **Not tried on a plant yet.** Compare the prices with the app before you rely on them. The request was found through [tomhollander/SigCompanion](https://github.com/tomhollander/SigCompanion).
 
 ## ☀️ PV string names
 
@@ -277,7 +328,7 @@ While Remote EMS is on in Sigenergy ESS, an external controller is in charge of 
 
 | Refused | Still works |
 | --- | --- |
-| Battery overrides, operating mode, Sigen AI strategy and vacation mode (these need Sigen AI mode) | Battery export, peak shaving and max grid connection current: mySigen-only settings that Modbus can't change. Also disconnecting from the grid (with its own checks), the DC and AC charger settings, and smart loads |
+| Battery overrides, operating mode, Sigen AI strategy and vacation mode, and adding a planned load (these need Sigen AI mode) | Battery export, peak shaving and max grid connection current: mySigen-only settings that Modbus can't change. Also disconnecting from the grid (with its own checks), the DC and AC charger settings, smart loads, and listing or removing planned loads |
 
 Turning Remote EMS off can leave the plant in self-consumption instead of the mode it had before. This automation brings Sigen AI back. Enable **Operating mode** first, and replace both entity IDs with your own:
 

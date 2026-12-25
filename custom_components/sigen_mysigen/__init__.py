@@ -13,7 +13,7 @@ import probatio
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryError,
@@ -32,6 +32,8 @@ from homeassistant.helpers.translation import async_get_translations
 from .api import (
     CONTROL_MODES,
     MAX_OVERRIDE_MINUTES,
+    MAX_PLANNED_LOAD_KW,
+    MAX_PLANNED_LOAD_MINUTES,
     MAX_POWER_LIMIT_KW,
     MIN_OVERRIDE_MINUTES,
     MySigenAuthError,
@@ -39,6 +41,8 @@ from .api import (
     MySigenError,
     MySigenPermissionError,
     MySigenRateLimitError,
+    PLANNED_LOAD_STEP,
+    PLANNED_LOAD_TYPES,
     normalize_serial,
     smart_load_unique_keys,
 )
@@ -52,7 +56,12 @@ from .const import (
     MODBUS_DOMAIN,
     name_language,
 )
-from .commands import async_run_command
+from .commands import (
+    async_run_add_planned_load,
+    async_run_command,
+    async_run_get_planned_loads,
+    async_run_remove_planned_load,
+)
 from .coordinator import MySigenCoordinator
 from .grid_sensors import issue_id as grid_sensors_issue_id
 from .link import STATION_MISMATCH, async_link_problem
@@ -72,10 +81,17 @@ _ISSUES = ("plant_missing", STATION_MISMATCH, NO_PERMISSION)
 
 SERVICE_START = "start_battery_override"
 SERVICE_CANCEL = "cancel_battery_override"
+SERVICE_ADD_LOAD = "add_planned_load"
+SERVICE_REMOVE_LOAD = "remove_planned_load"
+SERVICE_GET_LOADS = "get_planned_loads"
 ATTR_ENTRY_ID = "config_entry_id"
 ATTR_MODE = "mode"
 ATTR_DURATION = "duration"
 ATTR_POWER = "power_limit"
+ATTR_LOAD_TYPE = "type"
+ATTR_LOAD_START = "start"
+ATTR_LOAD_POWER = "power"
+ATTR_EVENT_ID = "event_id"
 
 _CANCEL_SCHEMA = probatio.Schema({probatio.Optional(ATTR_ENTRY_ID): cv.string})
 _START_SCHEMA = _CANCEL_SCHEMA.extend({
@@ -87,6 +103,17 @@ _START_SCHEMA = _CANCEL_SCHEMA.extend({
         probatio.Coerce(float), probatio.Range(min=0, max=MAX_POWER_LIMIT_KW, min_included=False)
     ),
 })
+_ADD_LOAD_SCHEMA = _CANCEL_SCHEMA.extend({
+    probatio.Required(ATTR_LOAD_TYPE): probatio.In(list(PLANNED_LOAD_TYPES)),
+    probatio.Required(ATTR_LOAD_START): cv.datetime,
+    probatio.Required(ATTR_DURATION): probatio.All(
+        probatio.Coerce(int), probatio.Range(PLANNED_LOAD_STEP, MAX_PLANNED_LOAD_MINUTES)
+    ),
+    probatio.Required(ATTR_LOAD_POWER): probatio.All(
+        probatio.Coerce(float), probatio.Range(min=0, max=MAX_PLANNED_LOAD_KW, min_included=False)
+    ),
+})
+_REMOVE_LOAD_SCHEMA = _CANCEL_SCHEMA.extend({probatio.Required(ATTR_EVENT_ID): cv.string})
 
 
 def _target_coordinator(hass: HomeAssistant, call: ServiceCall) -> MySigenCoordinator:
@@ -127,6 +154,35 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     hass.services.async_register(DOMAIN, SERVICE_START, handle, schema=_START_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CANCEL, handle, schema=_CANCEL_SCHEMA)
+
+    async def add_load(call: ServiceCall) -> dict:
+        return await async_run_add_planned_load(
+            _target_coordinator(hass, call),
+            load_type=call.data[ATTR_LOAD_TYPE],
+            start=call.data[ATTR_LOAD_START],
+            minutes=call.data[ATTR_DURATION],
+            power_kw=call.data[ATTR_LOAD_POWER],
+        )
+
+    async def remove_load(call: ServiceCall) -> None:
+        await async_run_remove_planned_load(
+            _target_coordinator(hass, call), call.data[ATTR_EVENT_ID]
+        )
+
+    async def get_loads(call: ServiceCall) -> dict:
+        return await async_run_get_planned_loads(_target_coordinator(hass, call))
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_ADD_LOAD, add_load, schema=_ADD_LOAD_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_REMOVE_LOAD, remove_load, schema=_REMOVE_LOAD_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_GET_LOADS, get_loads, schema=_CANCEL_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
     return True
 
 

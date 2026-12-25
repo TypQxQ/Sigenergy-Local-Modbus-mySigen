@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Autoladen",
+        "heat_pump": "Wärmepumpe",
+        "hot_water": "Warmwasser",
+        "floor_heating": "Fußbodenheizung",
+        "heating_and_cooling": "Heizen und Kühlen",
+        "air_conditioner": "Klimaanlage",
+        "pool_pump": "Poolpumpe",
+        "washing_machine": "Waschmaschine",
+        "tumble_dryer": "Wäschetrockner",
+        "dishwasher": "Geschirrspüler",
+        "oven": "Backofen",
+        "other": "Sonstiges"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Automatisch",
           "manual": "Manuell"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Strompreis Bezug (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Strompreis Einspeisung (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Automatisch",
           "manual": "Manuell"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "AC-Laden, Phasen (mySigen)",
+        "state": {
+          "one_phase": "1 Phase",
+          "three_phases": "3 Phasen",
+          "auto": "Automatisch, 1 oder 3 Phasen"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Batterie-Übersteuerung abbrechen",
       "description": "Beendet die laufende Batterie-Übersteuerung, auch eine in der mySigen-App gestartete.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-Verbindung",
+          "description": "Welche Verbindung verwendet werden soll. Kann weggelassen werden, wenn es nur eine gibt."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Geplante Last hinzufügen",
+      "description": "Kündigt Sigen AI eine große Last vorab an, zum Beispiel das Laden des Autos, damit die Batterie danach geplant werden kann. Es ist nur eine Prognose: Es wird kein Gerät gestartet. Funktioniert nur im Modus Sigen AI.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-Verbindung",
+          "description": "Welche Verbindung verwendet werden soll. Kann weggelassen werden, wenn es nur eine gibt."
+        },
+        "type": {
+          "name": "Art der Last",
+          "description": "Um welche Last es sich handelt."
+        },
+        "start": {
+          "name": "Beginn",
+          "description": "Wann die Last beginnt, zur vollen Viertelstunde."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Minuten, in Schritten von 15. Die Last muss spätestens morgen um Mitternacht enden."
+        },
+        "power": {
+          "name": "Leistung",
+          "description": "Erwartete Leistung in kW."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Geplante Last entfernen",
+      "description": "Entfernt eine geplante Last, auch eine in der mySigen-App hinzugefügte.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-Verbindung",
+          "description": "Welche Verbindung verwendet werden soll. Kann weggelassen werden, wenn es nur eine gibt."
+        },
+        "event_id": {
+          "name": "ID der Last",
+          "description": "Die event_id aus \"Geplante Lasten abrufen\" oder \"Geplante Last hinzufügen\"."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Geplante Lasten abrufen",
+      "description": "Listet die Lasten, die Sigen AI angekündigt wurden, mit ihren IDs auf.",
       "fields": {
         "config_entry_id": {
           "name": "mySigen-Verbindung",

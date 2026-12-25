@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Bilopladning",
+        "heat_pump": "Varmepumpe",
+        "hot_water": "Varmt vand",
+        "floor_heating": "Gulvvarme",
+        "heating_and_cooling": "Varme og køling",
+        "air_conditioner": "Klimaanlæg",
+        "pool_pump": "Poolpumpe",
+        "washing_machine": "Vaskemaskine",
+        "tumble_dryer": "Tørretumbler",
+        "dishwasher": "Opvaskemaskine",
+        "oven": "Ovn",
+        "other": "Andet"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Automatisk",
           "manual": "Manuel"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Elpris køb (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Elpris salg (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Automatisk",
           "manual": "Manuel"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "AC-opladning, faser (mySigen)",
+        "state": {
+          "one_phase": "1 fase",
+          "three_phases": "3 faser",
+          "auto": "Automatisk, 1 eller 3 faser"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Annullér batterioverstyring",
       "description": "Afslutter den igangværende batterioverstyring, også en, der er startet i mySigen-appen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-forbindelse",
+          "description": "Hvilken forbindelse der skal bruges. Kan udelades, når der kun er én."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Tilføj planlagt forbrug",
+      "description": "Fortæller på forhånd Sigen AI om et stort forbrug, for eksempel opladning af bilen, så den kan planlægge batteriet efter det. Det er kun en prognose: intet apparat startes. Virker kun i tilstanden Sigen AI.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-forbindelse",
+          "description": "Hvilken forbindelse der skal bruges. Kan udelades, når der kun er én."
+        },
+        "type": {
+          "name": "Type forbrug",
+          "description": "Hvad forbruget er."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Hvornår forbruget starter, på et helt kvarter."
+        },
+        "duration": {
+          "name": "Varighed",
+          "description": "Minutter, i trin på 15. Forbruget skal slutte senest ved midnat i morgen."
+        },
+        "power": {
+          "name": "Effekt",
+          "description": "Forventet effekt i kW."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Fjern planlagt forbrug",
+      "description": "Fjerner et planlagt forbrug, også et der er tilføjet i mySigen-appen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-forbindelse",
+          "description": "Hvilken forbindelse der skal bruges. Kan udelades, når der kun er én."
+        },
+        "event_id": {
+          "name": "Forbrugets ID",
+          "description": "event_id fra \"Hent planlagt forbrug\" eller \"Tilføj planlagt forbrug\"."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Hent planlagt forbrug",
+      "description": "Viser det forbrug, Sigen AI har fået besked om, med ID.",
       "fields": {
         "config_entry_id": {
           "name": "mySigen-forbindelse",
