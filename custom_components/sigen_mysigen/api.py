@@ -759,6 +759,8 @@ class SolarPriority:
         and without a preheating mode.
         """
         entries = self.entries
+        # The numbers stay as read: they also place the entries left out here.
+        places = [entry["priority"] for entry in entries]
         if self.first != first:
             one, two = (self.order.index(code) for code in SOLAR_PRIORITIES.values())
             entries[one], entries[two] = entries[two], entries[one]
@@ -769,9 +771,9 @@ class SolarPriority:
                 "loadsType": 1,
                 "sgDeviceType": int(entry["sgDeviceType"]),
                 "smartLoadsPath": entry.get("smartLoadsPath"),
-                "priority": len(entries) - index,
+                "priority": place,
             }
-            for index, entry in enumerate(entries)
+            for entry, place in zip(entries, places, strict=True)
         ]
         if isinstance(body.get("packPreheatingInfoVO"), dict):
             body["packPreheatingInfoVO"]["preheatingMode"] = None

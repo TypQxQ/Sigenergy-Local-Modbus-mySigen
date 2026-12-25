@@ -1,6 +1,7 @@
 """Who gets surplus solar first. The profile's shape follows sigenergy2mqtt.
 
-No plant's answer has been seen yet; the other settings here are stand-ins.
+A plant without a DC charger listed two loads without a device code (priority
+5 and 4) and the battery (1). The other settings here are stand-ins.
 """
 from __future__ import annotations
 
@@ -62,6 +63,12 @@ class TestProfile(unittest.TestCase):
         self.assertEqual(body["exportLimit"], 5.5)
         self.assertEqual(body["packPreheatingInfoVO"], {"preheatingMode": None, "level": 3})
         self.assertNotIn("isIndustry", body)
+        # The two swap their numbers, also when those are not 2 and 1.
+        gaps = solar(
+            {"loadsType": 4, "sgDeviceType": None, "smartLoadsPath": None, "priority": 5},
+            device(5, 3), device(4, 1),
+        )
+        self.assertEqual(gaps.body("battery")["pvPriority"], [device(4, 3), device(5, 1)])
         # The read profile itself is untouched.
         self.assertEqual(current.raw, profile(device(6, 3, 7), *CHARGER_FIRST))
         self.assertEqual(
