@@ -79,6 +79,9 @@ class _PhaseSession(_Session):
         answer = self._next("output")
         return api.parse_ac_output(answer) if isinstance(answer, dict) else answer
 
+    async def async_ac_charge_mode(self):
+        return self.mode
+
     async def async_set_ac_output(self, changes):
         await self._write(changes)
 
@@ -88,7 +91,9 @@ class _PhaseCoordinator(_Coordinator):
         super().__init__({}, **kwargs)
         self.session = _PhaseSession({"output": list(answers)}, kwargs.get("write_error"))
         self.has_ac_charger = True
-        self.ac_charge_mode = types.SimpleNamespace(mode=mode)
+        # What the last poll saw must not decide; the session's answer does.
+        self.ac_charge_mode = types.SimpleNamespace(mode="solar_surplus")
+        self.session.mode = None if mode is None else types.SimpleNamespace(mode=mode)
 
     def publish_ac_output(self, value):
         self.published.append(value.phases)
@@ -117,6 +122,7 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
             (output(0, isSupportThreePhase=False), "three_phases", "solar_surplus", "not offer"),
             (output(1, None), "auto", "solar_surplus", "not offer"),
             (output(1), "auto", "fast_charging", "full power"),
+            (output(1), "auto", None, "did not report"),
             (output(1), "two", "solar_surplus", "not available"),
         ):
             coordinator = _PhaseCoordinator(answer, mode=mode)

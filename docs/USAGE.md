@@ -291,9 +291,9 @@ Planned loads are read only when you use one of these actions, so they add no re
 **Electricity buy price** and **Electricity sell price** show what one kWh costs and pays right now, from the tariff set up in the mySigen app. To see your cost in Home Assistant, open the Energy dashboard's settings, edit your grid consumption (from Sigenergy ESS), choose **Use an entity with current price** and pick the buy price. Do the same with the sell price for the energy you return.
 
 - Home Assistant then works out the cost from the energy Modbus measures. A fixed daily fee isn't included, so the total can differ from the one in the app.
-- mySigen gives a list of prices for the day. The add-on reads it about once an hour and changes price by itself in between. If the list ends before the day does, it is read every ten minutes instead. Nothing is read while both sensors are disabled.
+- mySigen gives a list of prices for the day. The add-on reads it about once an hour and changes price by itself in between. If the list ends before the day does, it is read every ten minutes instead, and the sensors are unavailable for the time it doesn't cover. Nothing is read while both sensors are disabled.
 - mySigen's list doesn't name a currency. The unit uses the currency set in Home Assistant, so check that it is the one your tariff uses.
-- The sensors are *unknown* when no tariff is set up in the app, and unavailable when today's prices couldn't be read.
+- The sensors are *unknown* when no tariff is set up in the app, and unavailable when mySigen's list doesn't cover the moment or couldn't be read.
 
 > [!NOTE]
 > **Not tried on a plant yet.** Compare the prices with the app before you rely on them. The request was found through [tomhollander/SigCompanion](https://github.com/tomhollander/SigCompanion).

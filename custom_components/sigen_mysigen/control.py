@@ -1043,14 +1043,26 @@ async def async_set_ac_phases(
     _check_ac_charger(coordinator)
     if phases not in AC_PHASES:
         raise CommandRefused(f"Phase choice {phases!r} is not available.")
+    session = coordinator.session
+    mode: Any = None
+
+    async def read() -> Any:
+        nonlocal mode
+        if phases == "auto" and mode is None:
+            # Read fresh once: it may have been changed in the app since.
+            mode = await session.async_ac_charge_mode()
+            if mode is None:
+                raise CommandRefused(
+                    "mySigen did not report the AC charging mode. Nothing was sent."
+                )
+        return await session.async_ac_output()
 
     def before(current: Any) -> None:
         if phases not in current.offered:
             raise CommandRefused(
                 f"mySigen does not offer {phases!r} for this charger. Nothing was sent."
             )
-        mode = coordinator.ac_charge_mode
-        if phases == "auto" and mode is not None and mode.mode == "fast_charging":
+        if mode is not None and mode.mode == "fast_charging":
             raise CommandRefused(
                 "Switching phases by itself is not available while the charger charges at "
                 "full power. Choose another AC charging mode first. Nothing was sent."
@@ -1071,8 +1083,8 @@ async def async_set_ac_phases(
     return await _change_setting(
         coordinator,
         "ac_phases",
-        read=coordinator.session.async_ac_output,
-        send=lambda current: coordinator.session.async_set_ac_output(current.changes(phases)),
+        read=read,
+        send=lambda current: session.async_set_ac_output(current.changes(phases)),
         expected=lambda current: current.phases == phases,
         publish=coordinator.publish_ac_output,
         sleep=sleep,

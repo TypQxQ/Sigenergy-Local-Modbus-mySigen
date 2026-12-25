@@ -88,6 +88,12 @@ class TestWhenToRead(unittest.TestCase):
         self.assertTrue(self.due(prices, at(12, 15), 900))
         self.assertFalse(self.due(prices, at(12, 15), 599))
 
+    def test_a_list_of_changes_lasts_the_day(self):
+        # Uneven times are when the price changes, not steps that run out.
+        prices = api.parse_day_prices(answer((at(0), 1, 1), (at(6), 2, 1), (at(7), 3, 1)), DAY)
+        self.assertEqual(prices.listed_until, at(0) + timedelta(days=1))
+        self.assertEqual(prices.at(at(20)).buy, 3.0)
+
     def test_a_fixed_price_and_no_price_are_read_hourly(self):
         for rows in ([(at(0), 0.2, 0.1)], []):
             prices = api.parse_day_prices(answer(*rows), DAY)

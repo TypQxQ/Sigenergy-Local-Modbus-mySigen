@@ -1220,16 +1220,18 @@ class DayPrices:
 
     @property
     def listed_until(self) -> datetime:
-        """Until when the list surely says something.
+        """Until when the last price applies.
 
-        The last price is taken to last as long as the one before it. A
-        single price is a fixed one, for the whole day.
+        In a list with even steps, such as every quarter of an hour, a price
+        lasts one step. Any other list only names the times the price
+        changes, so its last price lasts the day out.
         """
         end = datetime.combine(self.day, datetime.min.time()) + timedelta(days=1)
-        if len(self.points) < 2:
+        starts = [point.start for point in self.points]
+        steps = {later - earlier for earlier, later in zip(starts, starts[1:])}
+        if len(starts) < 3 or len(steps) != 1:
             return end
-        last = self.points[-1].start
-        return min(end, last + (last - self.points[-2].start))
+        return min(end, starts[-1] + steps.pop())
 
 
 def parse_day_prices(data: Any, day: date) -> DayPrices | None:

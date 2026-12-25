@@ -545,15 +545,16 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     @property
     def prices_known(self) -> bool:
-        """Whether the price list can be trusted for this moment.
+        """Whether the price list covers this moment.
 
-        A list read earlier today still applies after a failed read, unless
-        it has run out.
+        A list read earlier today still applies after a failed read. One that
+        has run out never does: its last price must not stand in for a later one.
         """
         now = dt_util.now().replace(tzinfo=None)
-        if self.prices is None or self.prices.day != now.date():
-            return False
-        return not self._prices_failures or now < self.prices.listed_until
+        return (
+            self.prices is not None and self.prices.day == now.date()
+            and now < self.prices.listed_until
+        )
 
     def price_now(self, kind: str) -> float | None:
         """The buy or sell price per kWh that applies now."""

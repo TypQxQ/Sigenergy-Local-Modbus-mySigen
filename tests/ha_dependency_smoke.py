@@ -403,6 +403,11 @@ async def check_prices(hass):
         assert await poll(13 * 60) is None
         answer = listed(1)
         assert await poll(10) == (0, 0)
+        # A list that has run out: its last price must not stand in for later ones.
+        answer = listed(3)
+        await poll(60)
+        assert clock.now.hour == 1 and await poll(60) == (2, -2)
+        assert await poll(60) is None
         # An answer without prices is shown as unknown.
         answer = {"pricePoints": []}
         assert await poll(60) == (None, None)
