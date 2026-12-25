@@ -1661,6 +1661,41 @@ for _language, (_name, _charger, _battery) in _SOLAR_PRIORITY.items():
     })
 
 
+# Peak shaving's reserved battery level and the AC charger's grid charging. Not
+# checked by native speakers yet.
+KEYS.update({
+    "entity.number.peak_shaving_reserved_soc.name": "n_peak_reserved",
+    "entity.switch.ac_charger_allow_grid_charging.name": "n_ac_allow_grid",
+    "entity.number.ac_charger_max_grid_power.name": "n_ac_grid_power",
+})
+_GRID_CHARGING: dict[str, tuple[str, str, str]] = {
+    "sv": ("Reserverad batterinivå för effekttoppsbegränsning", "Tillåt AC-laddning från elnätet",
+           "Max näteffekt för AC-laddning"),
+    "da": ("Reserveret batteriniveau til spidslastbegrænsning", "Tillad AC-opladning fra elnettet",
+           "Maks. neteffekt til AC-opladning"),
+    "nb": ("Reservert batterinivå for effekttoppbegrensning", "Tillat AC-lading fra strømnettet",
+           "Maks. netteffekt for AC-lading"),
+    "de": ("Reservierter Batteriestand für Lastspitzenkappung", "AC-Laden aus dem Netz erlauben",
+           "Max. Netzleistung für AC-Laden"),
+    "nl": ("Gereserveerd batterijniveau voor piekbegrenzing", "AC-laden vanaf het net toestaan",
+           "Max. netvermogen voor AC-laden"),
+    "fr": ("Niveau de batterie réservé à l'écrêtage", "Autoriser la charge AC depuis le réseau",
+           "Puissance réseau max. pour la charge AC"),
+    "es": ("Nivel de batería reservado para recorte de picos", "Permitir carga AC desde la red",
+           "Potencia máx. de red para carga AC"),
+    "it": ("Livello batteria riservato alla riduzione picchi", "Consenti ricarica AC dalla rete",
+           "Potenza max di rete per ricarica AC"),
+    "fi": ("Huipputehon leikkaukseen varattu akun taso", "Salli AC-lataus verkosta",
+           "AC-latauksen suurin verkkoteho"),
+    "pl": ("Rezerwa baterii na ograniczanie szczytów",
+           "Zezwól na ładowanie AC z sieci", "Maks. moc z sieci dla ładowania AC"),
+}
+for _language, (_reserved, _allow, _power) in _GRID_CHARGING.items():
+    LANGUAGES[_language].update({
+        "n_peak_reserved": _reserved, "n_ac_allow_grid": _allow, "n_ac_grid_power": _power,
+    })
+
+
 # The notice that Sigenergy ESS has the grid sensors, and why a setting has no
 # value. Not checked by native speakers yet.
 _REASONS = ("not_read_yet", "read_failed", "not_allowed", "not_reported")

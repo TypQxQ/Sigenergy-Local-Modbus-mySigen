@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .api import (
     AC_CHARGE_MODES,
     AI_STRATEGIES,
+    CUSTOM_PROFILE_MODE,
     CONTROL_MODES,
     DC_CHARGE_MODES,
     OPERATING_MODE_NAMES,
@@ -82,9 +83,9 @@ class OverrideToStart(MySigenEntity, SelectEntity):
 class OperatingMode(MySigenEntity, SelectEntity):
     """How the plant runs day to day. It stays until changed back.
 
-    A mode that cannot be chosen here, such as Remote EMS or a custom
-    profile, is still shown while the plant runs in it; choosing it is
-    refused. The `mode_code` attribute has mySigen's code, also for a mode
+    The owner's custom profiles from the app are offered by name. A mode that
+    cannot be chosen here, such as Remote EMS, is still shown while the plant
+    runs in it; choosing it is refused. The `mode_code` attribute has mySigen's code, also for a mode
     the add-on has no name for.
     """
 
@@ -94,6 +95,7 @@ class OperatingMode(MySigenEntity, SelectEntity):
     def options(self) -> list[str]:
         offered = self.coordinator.available_modes
         options = [key for key, code in OPERATING_MODES.items() if code in offered]
+        options += self.coordinator.custom_profiles
         current = self.current_option
         if current is not None and current not in options:
             options.append(current)
@@ -105,12 +107,22 @@ class OperatingMode(MySigenEntity, SelectEntity):
         return (
             super().available
             and self.coordinator.operating_mode is not None
-            and any(code in self.coordinator.available_modes for code in OPERATING_MODES.values())
+            and (
+                bool(self.coordinator.custom_profiles)
+                or any(code in self.coordinator.available_modes for code in OPERATING_MODES.values())
+            )
         )
 
     @property
     def current_option(self) -> str | None:
-        code = self.coordinator.operating_mode
+        mode = self.coordinator.current_mode
+        if mode is None:
+            return None
+        if mode.code == CUSTOM_PROFILE_MODE:
+            for name, profile_id in self.coordinator.custom_profiles.items():
+                if profile_id == mode.profile_id:
+                    return name
+        code = mode.code
         return next((key for key, value in OPERATING_MODE_NAMES.items() if value == code), None)
 
     @property

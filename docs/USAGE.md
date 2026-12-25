@@ -149,10 +149,11 @@ Unlike overrides, these **stay until you change them back**. Need **Allow batter
 
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
-| 🧠 | Operating mode | Dropdown | Sigen AI, self-consumption, time of use or full feed-in, as far as your plant offers them. While the plant runs in a mode you can't choose here, such as Remote EMS or a custom profile, that mode is shown; the `mode_code` attribute has mySigen's number for it. Refused while Remote EMS is on. |
+| 🧠 | Operating mode | Dropdown | Sigen AI, self-consumption, time of use or full feed-in, as far as your plant offers them, and the custom profiles you made in the mySigen app, by name. A profile you add or rename in the app appears within about an hour; two with the same name also show their number. While the plant runs in a mode you can't choose here, such as Remote EMS, that mode is shown; the `mode_code` attribute has mySigen's number for it. Refused while Remote EMS is on. |
 | ↗️ | Allow battery export to grid | Switch | On: the battery may export to the grid. Off: only solar is exported. The `in_effect` attribute shows what applies, as an installer setting can override it. Without a value it shows unknown, and `unknown_reason` says why. |
 | 📉 | Peak shaving | Switch | The battery helps keep grid power under the limit. Needs a time slot in the schedule. |
 | 🎚️ | Peak shaving grid limit | Number, kW | The limit, when the schedule has exactly one time slot. With none or several it shows unknown, the `time_slots` attribute says how many there are and `unknown_reason` says why: set up one slot, or change several, in the app. |
+| 🪫 | Peak shaving reserved battery level | Number, % | The battery level mySigen keeps for peak shaving, as in the app. It applies to the whole schedule. Only this changes; the rest of the schedule is sent back as it was read. |
 | 🎯 | Sigen AI strategy preference | Dropdown | Profit Max, Balanced Energy or Self-use First, as in the app. Only in Sigen AI mode: in any other mode, Remote EMS included, it is unavailable and a change is refused. It never changes the operating mode or vacation mode. |
 | 🏖️ | Sigen AI vacation mode | Switch | Tells Sigen AI you are away, like the vacation mode switch in the app. Only where the app offers it, and only in Sigen AI mode: in any other mode, Remote EMS included, it is unavailable and a change is refused. It never changes the operating mode. |
 | 🔌 | Max grid connection current | Number, A | The most current per phase the plant draws from the grid, as in the app's *Grid Settings*. Unknown while no limit is set. Setting it also switches the limit on; switch it off in the app. It can't go above the installer's limit, shown in the `installer_limit` attribute. |
@@ -221,11 +222,13 @@ When mySigen lists an AC charger, its sensors appear by themselves. With **Allow
 | 🔀 | AC charging mode | Dropdown | Charge now at full power, charge on solar surplus only, or let Sigen AI decide, as far as the charger offers them |
 | 🔋 | Allow AC battery boost | Switch | The home battery helps charge the car, down to the cut-off level |
 | 🔒 | AC battery boost cut-off | Number, % | Battery boost stops when the home battery reaches this level |
+| ⚡ | Allow AC charging from grid | Switch | The car may also be charged from the grid, up to the max grid power below. mySigen needs a power to switch it on, so set that first |
+| 🎚️ | AC charging max grid power | Number, kW | The most grid power for the car, up to 22 kW. While grid charging is off, mySigen forgets it: the add-on then keeps the value in Home Assistant, sends nothing, and uses it when you switch grid charging on |
 
-Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode and battery boost exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes the levels mySigen allows for the plant, as in the app, or 0 to 100 % when it reports none. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
+Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode, battery boost and grid charging exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes the levels mySigen allows for the plant, as in the app, or 0 to 100 % when it reports none. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
 
 > [!NOTE]
-> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes and the cut-off have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes, the cut-off and the two grid charging controls have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## 💡 Smart loads
 

@@ -24,11 +24,13 @@ from .api import (
     AcChargeMode,
     BatteryExport,
     GridCurrentLimit,
+    CurrentMode,
     DcChargeMode,
     DcChargeSetting,
     GridConnection,
     PeakShaving,
     CONTROL_MODES,
+    MAX_AC_GRID_POWER_KW,
     MAX_OVERRIDE_MINUTES,
     MAX_POWER_LIMIT_KW,
     MIN_OVERRIDE_MINUTES,
@@ -58,6 +60,7 @@ from .const import (
     CONF_OVERRIDE_MINUTES,
     CONF_OVERRIDE_MODE,
     CONF_OVERRIDE_POWER,
+    CONF_AC_GRID_POWER,
     CONF_PLANT_ENTRY_ID,
     DEFAULT_OVERRIDE_MINUTES,
     DEFAULT_OVERRIDE_MODE,
@@ -79,6 +82,8 @@ _BACKOFF_MAX = 900.0
 _SETTINGS_INTERVAL = 600.0
 # How often the station's charger list is read again.
 _CHARGER_RECHECK = 3600.0
+# How often the operating modes and custom profiles are listed again.
+_MODES_RECHECK = 3600.0
 # A failed charger, Storm Watch or smart load read is tried again this soon,
 # then after twice as long each time it fails again.
 _READ_RETRY = 60.0
@@ -153,7 +158,10 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.last_command: dict[str, str] | None = None
         # Settings that stay until changed (step C); None when not read.
         self.available_modes: frozenset[int] = frozenset()
-        self.operating_mode: int | None = None
+        # The app's custom profiles: name -> profile ID.
+        self.custom_profiles: dict[str, int] = {}
+        self._modes_read_at = float("-inf")
+        self.current_mode: CurrentMode | None = None
         self.battery_export: BatteryExport | None = None
         self.peak_shaving: PeakShaving | None = None
         self.grid_current_limit: GridCurrentLimit | None = None
@@ -308,8 +316,28 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self._charger_read_at = float("-inf")
         self._smart_load_read_at = float("-inf")
 
-    def publish_operating_mode(self, code: int) -> None:
-        self.operating_mode = code
+    @property
+    def operating_mode(self) -> int | None:
+        """The code of the operating mode in use."""
+        return self.current_mode.code if self.current_mode is not None else None
+
+    @property
+    def ac_grid_power(self) -> float | None:
+        """The last known max grid power for the AC charger, in kW."""
+        try:
+            power = float(self.config_entry.options.get(CONF_AC_GRID_POWER, 0))
+        except (TypeError, ValueError):
+            return None
+        return power if 0 < power <= MAX_AC_GRID_POWER_KW else None
+
+    def remember_ac_grid_power(self, power_kw: float | None) -> None:
+        """Keep the power for when grid charging is switched on again."""
+        if power_kw and power_kw != self.ac_grid_power:
+            self.set_option(CONF_AC_GRID_POWER, power_kw)
+            self.async_update_listeners()
+
+    def publish_operating_mode(self, mode: CurrentMode) -> None:
+        self.current_mode = mode
         self.async_update_listeners()
 
     def publish_battery_export(self, export: BatteryExport) -> None:
@@ -334,6 +362,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     def publish_ac_charge_mode(self, value: AcChargeMode) -> None:
         self.ac_charge_mode = value
+        self.remember_ac_grid_power(value.grid_power)
         self.async_update_listeners()
 
     def publish_dc_charge_mode(self, value: DcChargeMode) -> None:
@@ -457,6 +486,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                     _LOGGER.debug("mySigen %s read failed: %s", name, err)
                     setattr(self, name, frozenset() if name == "ac_supported_modes" else None)
                     failed = True
+            if self.allow_control and self.has_ac_charger and self.ac_charge_mode is not None:
+                self.remember_ac_grid_power(self.ac_charge_mode.grid_power)
             self._charger_failures = self._charger_failures + 1 if failed else 0
             if failed:
                 self._charger_read_at = _retry_read_at(now, self._charger_failures)
@@ -585,18 +616,36 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 return
             await self._async_read_settings_locked()
 
+    @property
+    def _modes_due(self) -> bool:
+        """List the modes at first, hourly, and for a profile not known yet."""
+        mode = self.current_mode
+        return (
+            not self.available_modes
+            or time.monotonic() - self._modes_read_at >= _MODES_RECHECK
+            or (
+                mode is not None and mode.profile_id is not None
+                and mode.profile_id not in self.custom_profiles.values()
+            )
+        )
+
     async def _async_read_settings_locked(self) -> None:
         self._settings_read_at = time.monotonic()
-        if self.allow_control and not self.available_modes:
+        if self.allow_control and self._modes_due:
             try:
-                self.available_modes = await self.session.async_available_modes()
+                choices = await self.session.async_mode_choices()
             except (MySigenConnectionError, MySigenPermissionError) as err:
                 _LOGGER.debug("mySigen mode list read failed: %s", err)
+            else:
+                if choices.codes:
+                    self.available_modes = choices.codes
+                    self.custom_profiles = choices.profiles
+                    self._modes_read_at = time.monotonic()
         reads = [("peak_shaving", self.session.async_peak_shaving)]
         if self.allow_control:
             # Shown only by controls, so not asked for without them.
             reads += [
-                ("operating_mode", self.session.async_operating_mode),
+                ("current_mode", self.session.async_current_mode),
                 ("battery_export", self.session.async_battery_export),
                 ("grid_current_limit", self.session.async_grid_current_limit),
                 ("ai_settings", self.session.async_ai_settings),

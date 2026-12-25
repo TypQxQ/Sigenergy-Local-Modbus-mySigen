@@ -323,6 +323,9 @@
           }
         }
       },
+      "peak_shaving_reserved_soc": {
+        "name": "Reserverad batterinivå för effekttoppsbegränsning (mySigen)"
+      },
       "dc_charger_stop_charging_at": {
         "name": "DC-laddarens laddgräns (mySigen)"
       },
@@ -334,6 +337,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "AC-laddarens gräns för batteriboost (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Max näteffekt för AC-laddning (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "DC-laddarens gräns för batteriboost (mySigen)"
@@ -439,6 +445,9 @@
       },
       "vacation_mode": {
         "name": "Sigen AI semesterläge (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "Tillåt AC-laddning från elnätet (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Tillåt batteriboost för AC-laddaren (mySigen)"

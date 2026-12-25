@@ -215,6 +215,8 @@ async def async_get_config_entry_diagnostics(
     result["settings"] = {
         "available_modes": sorted(coordinator.available_modes),
         "operating_mode": coordinator.operating_mode,
+        # A count only; the names people gave their profiles stay out.
+        "custom_profiles": len(coordinator.custom_profiles),
         "battery_export": None if export is None else {
             "allowed": export.allowed, "allowed_in_effect": export.allowed_in_effect,
             "installer": export.installer,
@@ -223,6 +225,7 @@ async def async_get_config_entry_diagnostics(
             "enabled": peak.enabled, "time_slots": len(peak.slots),
             "single_limit_kw": peak.single_limit,
             "unknown_reason": peak.single_limit_problem,
+            "reserved_soc": peak.reserved_soc,
         },
         "grid_connection": None if grid is None else {
             "state": grid.state, "offered": grid.offered,
@@ -308,6 +311,9 @@ async def async_get_config_entry_diagnostics(
         "mode_fields": None if ac_mode is None else sorted(ac_mode.raw),
         "battery_boost": None if ac_mode is None else ac_mode.boost,
         "boost_cutoff": None if ac_mode is None else ac_mode.boost_cutoff,
+        "grid_charging": None if ac_mode is None else ac_mode.grid_charging,
+        "max_grid_power_kw": None if ac_mode is None else ac_mode.grid_power,
+        "remembered_grid_power_kw": coordinator.ac_grid_power,
         "supported_modes": sorted(coordinator.ac_supported_modes),
         "session_energy_kwh": coordinator.ac_session_energy,
         **await _ac_charger_probe(coordinator),

@@ -165,6 +165,10 @@ class _AcCoordinator(_Coordinator):
         self.has_ac_charger = has_ac
         self.ac_supported_modes = supported
         self.soc_range = soc_range
+        self.ac_grid_power = None
+
+    def remember_ac_grid_power(self, power_kw):
+        self.ac_grid_power = power_kw
 
     def publish_ac_charge_mode(self, value):
         self.published.append(value.raw)
@@ -235,6 +239,41 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
         await control.async_set_ac_boost_cutoff(coordinator, level=10, sleep=_no_sleep)
         self.assertEqual(len(coordinator.session.writes), 1)
 
+    async def test_grid_charging_goes_with_a_power(self):
+        off, on = mode_answer(1), {**mode_answer(1), "enableFromGrid": True, "maxPowerFromGrid": 7.4}
+        coordinator = _AcCoordinator([off])
+        with self.assertRaisesRegex(control.CommandRefused, "max grid power first"):
+            await control.async_set_ac_grid_charging(coordinator, enabled=True, sleep=_no_sleep)
+        self.assertEqual(coordinator.session.writes, [])
+        coordinator = _AcCoordinator([off, on, on, off])
+        coordinator.ac_grid_power = 7.4
+        await control.async_set_ac_grid_charging(coordinator, enabled=True, sleep=_no_sleep)
+        await control.async_set_ac_grid_charging(coordinator, enabled=False, sleep=_no_sleep)
+        self.assertEqual(coordinator.session.writes, [("ac", on), ("ac", off)])
+        coordinator = _AcCoordinator([{"chargeMode": 0}])
+        with self.assertRaisesRegex(control.CommandRefused, "did not report"):
+            await control.async_set_ac_grid_charging(coordinator, enabled=False, sleep=_no_sleep)
+
+    async def test_max_grid_power(self):
+        off, on = mode_answer(1), {**mode_answer(1), "enableFromGrid": True, "maxPowerFromGrid": 7.4}
+        # Off: mySigen would ignore it, so it is only remembered.
+        coordinator = _AcCoordinator([off])
+        await control.async_set_ac_grid_power(coordinator, power_kw=11, sleep=_no_sleep)
+        self.assertEqual((coordinator.session.writes, coordinator.ac_grid_power), ([], 11))
+        changed = {**on, "maxPowerFromGrid": 11.0}
+        coordinator = _AcCoordinator([on, changed])
+        await control.async_set_ac_grid_power(coordinator, power_kw=11, sleep=_no_sleep)
+        self.assertEqual((coordinator.session.writes, coordinator.ac_grid_power),
+                         ([("ac", changed)], 11))
+        # Switched off meanwhile: that is not the change asked for.
+        coordinator = _AcCoordinator([on, off, off, off])
+        with self.assertRaises(control.CommandNotConfirmed):
+            await control.async_set_ac_grid_power(coordinator, power_kw=11, sleep=_no_sleep)
+        self.assertIsNone(coordinator.ac_grid_power)
+        for bad in (0, 22.1):
+            with self.assertRaisesRegex(control.CommandRefused, "at most 22 kW"):
+                await control.async_set_ac_grid_power(coordinator, power_kw=bad, sleep=_no_sleep)
+
     async def test_a_lost_answer_is_unknown_and_not_sent_again(self):
         coordinator = _AcCoordinator(
             [mode_answer(2)], write_error=api.MySigenUnknownOutcome("set AC charging mode: TimeoutError"))
@@ -274,7 +313,8 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
     async def test_remote_ems_is_not_checked(self):
         # Like the DC charger: these settings exist only in mySigen.
         for change in (control.async_set_ac_charge_mode, control.async_set_ac_battery_boost,
-                       control.async_set_ac_boost_cutoff):
+                       control.async_set_ac_boost_cutoff, control.async_set_ac_grid_charging,
+                       control.async_set_ac_grid_power):
             self.assertNotIn("remote_ems", change.__code__.co_varnames)
 
 

@@ -323,6 +323,9 @@
           }
         }
       },
+      "peak_shaving_reserved_soc": {
+        "name": "Livello batteria riservato alla riduzione picchi (mySigen)"
+      },
       "dc_charger_stop_charging_at": {
         "name": "Limite di ricarica DC (mySigen)"
       },
@@ -334,6 +337,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Limite del boost batteria del caricatore AC (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Potenza max di rete per ricarica AC (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "Limite boost batteria DC (mySigen)"
@@ -439,6 +445,9 @@
       },
       "vacation_mode": {
         "name": "Modalità vacanza Sigen AI (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "Consenti ricarica AC dalla rete (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Consenti boost batteria del caricatore AC (mySigen)"

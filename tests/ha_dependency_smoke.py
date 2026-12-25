@@ -190,11 +190,11 @@ async def check_unknown_reasons(hass):
 
     coordinator = SimpleNamespace(
         hass=hass, config_entry=entry, last_update_success=True, setting_problems={},
-        battery_export=None, peak_shaving=None, allow_control=True, available_modes={1},
+        battery_export=None, peak_shaving=None, allow_control=True, _modes_due=False,
         allow_grid_disconnect=False,
         session=SimpleNamespace(**{
             f"async_{name}": reader(name) for name in (
-                "battery_export", "peak_shaving", "operating_mode", "grid_current_limit",
+                "battery_export", "peak_shaving", "current_mode", "grid_current_limit",
                 "ai_settings",
             )
         }),
@@ -269,6 +269,69 @@ async def check_solar_priority(hass):
     assert not entity.available
 
 
+async def check_profiles_and_grid_charging(hass):
+    """Profiles show by name and are listed again when new; the power is kept."""
+    coordinator_module = importlib.import_module(f"{PACKAGE}.coordinator")
+    select = importlib.import_module(f"{PACKAGE}.select")
+    number = importlib.import_module(f"{PACKAGE}.number")
+    api = importlib.import_module(f"{PACKAGE}.api")
+    base = coordinator_module.MySigenCoordinator
+    entry = hass.config_entries.async_get_entry("01OLD")
+    listed = []
+
+    class Coordinator:
+        _modes_due = base._modes_due
+        operating_mode = base.operating_mode
+        ac_grid_power = base.ac_grid_power
+        remember_ac_grid_power = base.remember_ac_grid_power
+        publish_ac_charge_mode = base.publish_ac_charge_mode
+        set_option = base.set_option
+
+        def async_update_listeners(self):
+            pass
+
+    async def choices():
+        listed.append(1)
+        return api.ModeChoices(frozenset({0, 1, 9}), profiles)
+
+    async def current():
+        return mode
+
+    async def nothing():
+        return None
+
+    coordinator = Coordinator()
+    coordinator.__dict__.update(
+        hass=hass, config_entry=entry, last_update_success=True, setting_problems={},
+        allow_control=True, allow_grid_disconnect=False, available_modes=frozenset(),
+        custom_profiles={}, _modes_read_at=float("-inf"), current_mode=None, ac_charge_mode=None,
+        session=SimpleNamespace(
+            async_mode_choices=choices, async_current_mode=current, async_battery_export=nothing,
+            async_peak_shaving=nothing, async_grid_current_limit=nothing, async_ai_settings=nothing,
+        ),
+    )
+    entity = select.OperatingMode(coordinator, "operating_mode")
+    profiles, mode = {"Winter": 31}, api.CurrentMode(9, 31)
+    await base._async_read_settings_locked(coordinator)
+    assert entity.available and entity.current_option == "Winter"
+    assert entity.options == ["sigen_ai", "max_self_consumption", "Winter"]
+    await base._async_read_settings_locked(coordinator)
+    assert len(listed) == 1
+    # A profile made in the app since: shown without its name until listed.
+    profiles, mode = {"Winter": 31, "New": 40}, api.CurrentMode(9, 40)
+    await base._async_read_settings_locked(coordinator)
+    assert entity.current_option == "custom_profile" and "custom_profile" in entity.options
+    await base._async_read_settings_locked(coordinator)
+    assert entity.current_option == "New" and len(listed) == 2
+
+    power = number.AcMaxGridPower(coordinator, "ac_charger_max_grid_power")
+    assert not power.available
+    for grid_on, given, shown in ((False, 0.0, None), (True, 7.4, 7.4), (False, 0.0, 7.4)):
+        coordinator.publish_ac_charge_mode(api.AcChargeMode(
+            {"chargeMode": 1, "enableFromGrid": grid_on, "maxPowerFromGrid": given}))
+        assert power.available and power.native_value == shown
+
+
 async def main():
     # Every module must import; a missing dependency shows up here.
     for path in sorted(COMPONENT.glob("*.py")):
@@ -333,6 +396,7 @@ async def main():
         await check_grid_sensor_handover(hass)
         await check_unknown_reasons(hass)
         await check_solar_priority(hass)
+        await check_profiles_and_grid_charging(hass)
         await hass.async_stop(force=True)
     print("Add-on imports, forms and action schemas pass on Home Assistant")
 

@@ -29,10 +29,28 @@ PEAK = {"controlMode": 1, "shavingSOC": 15.0, "settingList": [
 class TestParsing(unittest.TestCase):
     def test_modes_and_current_mode(self):
         self.assertEqual(api.parse_available_modes(MODES), frozenset({0, 1, 2, 5, 7, 9}))
-        self.assertEqual(api.parse_operating_mode({"currentMode": 1, "currentProfileId": -1}), 1)
+        self.assertEqual(
+            api.parse_current_mode({"currentMode": 1, "currentProfileId": -1}), api.CurrentMode(1))
+        self.assertEqual(
+            api.parse_current_mode({"currentMode": "9", "currentProfileId": "31"}),
+            api.CurrentMode(9, 31))
+        self.assertEqual(api.parse_current_mode({"currentMode": 9}), api.CurrentMode(9))
         for bad in (None, {}, {"currentMode": None}, {"currentMode": True}, {"currentMode": "x"}):
-            self.assertIsNone(api.parse_operating_mode(bad))
+            self.assertIsNone(api.parse_current_mode(bad))
         self.assertEqual(api.parse_available_modes({"defaultWorkingModes": "x"}), frozenset())
+
+    def test_custom_profiles(self):
+        self.assertEqual(api.parse_custom_profiles(MODES), {})
+        rows = [
+            {"name": " Winter ", "profileId": 31}, {"name": "Same", "profileId": "5"},
+            {"name": "Same", "profileId": 6}, {"name": "sigen_ai", "profileId": 7},
+            {"name": "", "profileId": 8}, {"name": "No ID"}, {"name": "Minus", "profileId": -1}, "x",
+        ]
+        # Names that could be mixed up get their ID added.
+        self.assertEqual(api.parse_custom_profiles({"energyProfileItems": rows}), {
+            "Winter": 31, "Same (5)": 5, "Same (6)": 6, "sigen_ai (7)": 7})
+        for bad in (None, {}, {"energyProfileItems": None}):
+            self.assertEqual(api.parse_custom_profiles(bad), {})
 
     def test_battery_export(self):
         # mySigen stores a limitation: false means export is allowed.
@@ -127,7 +145,7 @@ class TestWrites(unittest.IsolatedAsyncioTestCase):
     async def test_bodies(self):
         ok = _Response(200, {"code": 0, "data": True})
         http, client = self._client(ok, ok, ok, ok)
-        await client.async_set_operating_mode(0)
+        await client.async_set_operating_mode(api.CurrentMode(0))
         await client.async_set_battery_export(api.parse_battery_export(
             {**EXPORT, "installerSetEnable": True}), False)
         await client.async_set_peak_shaving(api.parse_peak_shaving(PEAK).with_enabled(False))
@@ -147,11 +165,17 @@ class TestWrites(unittest.IsolatedAsyncioTestCase):
             "stationId": 42, "enable": True, "ownerSetLimitation": "16.0",
             "installerSetLimitation": None}))
 
+    async def test_custom_profile_body(self):
+        http, client = self._client(_Response(200, {"code": 0, "data": True}))
+        await client.async_set_operating_mode(api.CurrentMode(9, 31))
+        self.assertEqual(http.requests[1], ("PUT", "mode", {
+            "stationId": 42, "operationMode": 9, "workingMode": 9, "profileId": 31}))
+
     async def test_remote_ems_and_custom_modes_cannot_be_sent(self):
         http, client = self._client()
         for code in (7, 9, 3):
             with self.assertRaises(ValueError):
-                await client.async_set_operating_mode(code)
+                await client.async_set_operating_mode(api.CurrentMode(code))
         self.assertEqual(http.requests, [])
 
 
@@ -165,8 +189,12 @@ class _Session:
             raise answer
         return answer
 
-    async def async_operating_mode(self):
-        return self._next("mode")
+    async def async_current_mode(self):
+        answer = self._next("mode")
+        return api.CurrentMode(answer) if isinstance(answer, int) else answer
+
+    async def async_mode_choices(self):
+        return api.ModeChoices(frozenset({0, 1, 9}), self._next("profiles"))
 
     async def async_battery_export(self):
         return self._next("export")
@@ -185,14 +213,15 @@ class _Session:
         if self.write_error:
             raise self.write_error
 
-    async def async_set_operating_mode(self, code):
-        await self._write("mode", code)
+    async def async_set_operating_mode(self, mode):
+        await self._write("mode", mode.code, *([] if mode.profile_id is None else [mode.profile_id]))
 
     async def async_set_battery_export(self, current, allowed):
         await self._write("export", current.installer, allowed)
 
     async def async_set_peak_shaving(self, schedule):
         await self._write("peak", schedule["controlMode"], schedule["settingList"][0]["peakPower"])
+        self.schedule = schedule
 
 
 class _Coordinator:
@@ -200,6 +229,7 @@ class _Coordinator:
         self.session = _Session(reads, write_error)
         self.allow_control, self.link_verified, self.rate_limit_wait = allow, verified, 0.0
         self.available_modes = frozenset({0, 1, 2, 5, 7, 9} if modes is None else modes)
+        self.custom_profiles = {"Winter": 31, "Summer": 32}
         self.command_lock = asyncio.Lock()
         self.settings, self.published = [], []
 
@@ -264,6 +294,46 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
             coordinator = _Coordinator({"mode": [1, 0]}, **coordinator_args)
             with self.assertRaisesRegex(control.CommandRefused, text):
                 await self._mode(coordinator, **call_args)
+            self.assertEqual(coordinator.session.writes, [])
+
+    async def test_custom_profile_is_sent_by_its_id_and_confirmed(self):
+        # From one profile to another: both have mode 9, so the ID decides.
+        summer, winter = api.CurrentMode(9, 32), api.CurrentMode(9, 31)
+        coordinator = _Coordinator({
+            "profiles": [{"Winter": 31}], "mode": [summer, summer, winter]})
+        self.assertEqual(await self._mode(coordinator, mode="Winter"), "confirmed")
+        self.assertEqual(coordinator.session.writes, [("mode", 9, 31)])
+        self.assertEqual(coordinator.published, [winter])
+        coordinator = _Coordinator({"profiles": [{"Winter": 31}], "mode": [winter]})
+        await self._mode(coordinator, mode="Winter")
+        self.assertEqual(coordinator.session.writes, [])
+
+    async def test_custom_profile_removed_in_the_app_or_remote_ems_sends_nothing(self):
+        coordinator = _Coordinator({"profiles": [{"Summer": 32}], "mode": [1]})
+        with self.assertRaisesRegex(control.CommandRefused, "no longer lists"):
+            await self._mode(coordinator, mode="Winter")
+        self.assertEqual(coordinator.session.writes, [])
+        coordinator = _Coordinator({"profiles": [{"Winter": 31}], "mode": [1]})
+        with self.assertRaisesRegex(control.CommandRefused, "Remote EMS is active"):
+            await self._mode(coordinator, mode="Winter", remote_ems="on")
+        self.assertEqual(coordinator.session.writes, [])
+
+    async def test_peak_shaving_reserved_level(self):
+        # Also with several time slots: the level belongs to the whole schedule.
+        two = {**PEAK, "settingList": PEAK["settingList"] * 2}
+        before = api.parse_peak_shaving(two)
+        after = api.parse_peak_shaving({**two, "shavingSOC": "40.0"})
+        coordinator = _Coordinator({"peak": [before, after]})
+        self.assertEqual("confirmed", await control.async_set_peak_shaving(
+            coordinator, reserved_soc=40, sleep=_no_sleep))
+        self.assertEqual(coordinator.session.schedule, {**two, "shavingSOC": 40.0})
+        self.assertEqual(coordinator.settings, [("peak_shaving_reserved_soc", "confirmed")])
+        unreported = api.parse_peak_shaving({"controlMode": 1})
+        for level, text in ((101, "0 to 100"), (40, "did not report")):
+            coordinator = _Coordinator({"peak": [unreported]})
+            with self.assertRaisesRegex(control.CommandRefused, text):
+                await control.async_set_peak_shaving(
+                    coordinator, reserved_soc=level, sleep=_no_sleep)
             self.assertEqual(coordinator.session.writes, [])
 
     async def test_unreadable_current_setting_sends_nothing(self):

@@ -323,6 +323,9 @@
           }
         }
       },
+      "peak_shaving_reserved_soc": {
+        "name": "Gereserveerd batterijniveau voor piekbegrenzing (mySigen)"
+      },
       "dc_charger_stop_charging_at": {
         "name": "DC-laadlimiet (mySigen)"
       },
@@ -334,6 +337,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Batterijboostgrens AC-lader (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Max. netvermogen voor AC-laden (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "DC-batterijboostgrens (mySigen)"
@@ -439,6 +445,9 @@
       },
       "vacation_mode": {
         "name": "Sigen AI vakantiemodus (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "AC-laden vanaf het net toestaan (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Batterijboost AC-lader toestaan (mySigen)"

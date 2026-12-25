@@ -323,6 +323,9 @@
           }
         }
       },
+      "peak_shaving_reserved_soc": {
+        "name": "Reservierter Batteriestand für Lastspitzenkappung (mySigen)"
+      },
       "dc_charger_stop_charging_at": {
         "name": "DC-Ladegrenze (mySigen)"
       },
@@ -334,6 +337,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Batterie-Boost-Grenze der AC-Wallbox (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Max. Netzleistung für AC-Laden (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "DC-Batterie-Boost-Grenze (mySigen)"
@@ -439,6 +445,9 @@
       },
       "vacation_mode": {
         "name": "Sigen AI Urlaubsmodus (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "AC-Laden aus dem Netz erlauben (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Batterie-Boost der AC-Wallbox erlauben (mySigen)"

@@ -43,24 +43,28 @@ CONTROL_MODES: tuple[str, ...] = (
     "hold_battery", "charging", "discharging", "self_consumption",
 )
 # Operating modes that may be chosen from Home Assistant, by the code mySigen
-# uses. Remote EMS (7) belongs to the Modbus integration and custom profiles
-# (9) are left to the app.
+# uses. Remote EMS (7) belongs to the Modbus integration. The owner's custom
+# profiles all have code 9 and are told apart by their profile ID.
 OPERATING_MODES: dict[str, int] = {
     "sigen_ai": 1,
     "max_self_consumption": 0,
     "time_of_use": 2,
     "fully_fed_to_grid": 5,
 }
+CUSTOM_PROFILE_MODE = 9
 # Every operating mode mySigen reports, by the app's names for them. Only
-# OPERATING_MODES can be chosen; the others are shown as they are.
+# OPERATING_MODES can be chosen by these names; the others are shown as they
+# are, a custom profile by its own name when mySigen lists it.
 OPERATING_MODE_NAMES: dict[str, int] = {
     **OPERATING_MODES,
     "force_charge": 3,
     "vpp": 6,
     "remote_ems": 7,
     "nbi": 8,
-    "custom_profile": 9,
+    "custom_profile": CUSTOM_PROFILE_MODE,
 }
+# The highest power of Sigenergy's AC chargers.
+MAX_AC_GRID_POWER_KW = 22.0
 MAX_PEAK_SHAVING_KW = 100.0
 # Modes where a power limit applies.
 POWER_MODES: tuple[str, ...] = ("charging", "discharging")
@@ -390,8 +394,50 @@ def parse_available_modes(data: Any) -> frozenset[int]:
     )
 
 
-def parse_operating_mode(data: Any) -> int | None:
-    return _int_or_none(data.get("currentMode")) if isinstance(data, dict) else None
+def parse_custom_profiles(data: Any) -> dict[str, int]:
+    """The owner's custom profiles from the app: name -> profile ID.
+
+    A name used twice, or one that means something else in the operating mode
+    dropdown, gets its ID added, so every profile can be told apart.
+    """
+    rows = data.get("energyProfileItems") if isinstance(data, dict) else None
+    found = [
+        (name, profile_id) for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict) and (name := _text(row.get("name"))) is not None
+        and (profile_id := _int_or_none(row.get("profileId"))) is not None and profile_id >= 0
+    ]
+    names = [name for name, _profile_id in found]
+    taken = {*OPERATING_MODE_NAMES, "unknown", "unavailable"}
+    return {
+        f"{name} ({profile_id})" if name in taken or names.count(name) > 1 else name: profile_id
+        for name, profile_id in found
+    }
+
+
+@dataclass(frozen=True)
+class ModeChoices:
+    """What the plant can be set to: the app's modes and the custom profiles."""
+
+    codes: frozenset[int]
+    profiles: dict[str, int]
+
+
+@dataclass(frozen=True)
+class CurrentMode:
+    """The operating mode in use, and which custom profile when it is one."""
+
+    code: int
+    profile_id: int | None = None
+
+
+def parse_current_mode(data: Any) -> CurrentMode | None:
+    code = _int_or_none(data.get("currentMode")) if isinstance(data, dict) else None
+    if code is None:
+        return None
+    return CurrentMode(
+        code,
+        _int_or_none(data.get("currentProfileId")) if code == CUSTOM_PROFILE_MODE else None,
+    )
 
 
 @dataclass(frozen=True)
@@ -493,6 +539,9 @@ class PeakShaving:
 
     def with_enabled(self, enabled: bool) -> dict[str, Any]:
         return {**self.raw, "controlMode": 1 if enabled else 0}
+
+    def with_reserved_soc(self, level: int) -> dict[str, Any]:
+        return {**self.raw, "shavingSOC": float(level)}
 
     def with_limit(self, limit_kw: float) -> dict[str, Any]:
         rows = list(self.raw["settingList"])
@@ -627,15 +676,16 @@ class _ChargerSettings:
             return None
         return level if 0 <= level <= 100 else None
 
+    def _as_given(self, name: str, value: bool) -> bool | int:
+        """A switch in the form mySigen gave it: true/false or 1/0."""
+        given = self.raw.get(name)
+        return int(value) if isinstance(given, int) and not isinstance(given, bool) else value
+
     def _set_boost(
         self, body: dict[str, Any], boost: bool | None, boost_cutoff: int | None
     ) -> None:
         if boost is not None:
-            # In the form mySigen gave it.
-            body["enableFromPack"] = (
-                int(boost) if isinstance(self.raw.get("enableFromPack"), int)
-                and not isinstance(self.raw.get("enableFromPack"), bool) else boost
-            )
+            body["enableFromPack"] = self._as_given("enableFromPack", boost)
         if boost_cutoff is not None:
             body["cutoffSocFromPack"] = float(boost_cutoff)
 
@@ -843,21 +893,44 @@ _AC_MODE_FIELDS = (
 
 @dataclass(frozen=True)
 class AcChargeMode(_ChargerSettings):
-    """The AC charger's mode and battery boost, from `device/charge/mode/ac`."""
+    """The AC charger's mode, battery boost and grid charging settings.
+
+    From `device/charge/mode/ac`. Grid charging was mapped by psi70y's
+    Sig-Smart-Port-Control (MIT) on an EVAC 22: switching it on is ignored
+    without a power above 0 in the same request, and off sets the power to 0.
+    """
 
     @property
     def mode(self) -> str | None:
         code = _int_or_none(self.raw.get("chargeMode"))
         return next((name for name, value in AC_CHARGE_MODES.items() if value == code), None)
 
+    @property
+    def grid_charging(self) -> bool | None:
+        """Whether the car may be charged from the grid."""
+        return _flag(self.raw.get("enableFromGrid"))
+
+    @property
+    def grid_power(self) -> float | None:
+        """The most grid power for the car, in kW; None while there is none."""
+        power = _float_or_none(self.raw.get("maxPowerFromGrid"))
+        return power if power is not None and 0 < power < float("inf") else None
+
     def body(
         self,
         mode: str | None = None,
         boost: bool | None = None,
         boost_cutoff: int | None = None,
+        grid_power: float | None = None,
     ) -> dict[str, Any]:
-        """A change: the settings as read, one of them changed."""
+        """A change: the settings as read, one of them changed.
+
+        `grid_power` in kW also switches grid charging on; 0 switches it off.
+        """
         body = {key: self.raw[key] for key in _AC_MODE_FIELDS if key in self.raw}
+        if grid_power is not None:
+            body["enableFromGrid"] = self._as_given("enableFromGrid", grid_power > 0)
+            body["maxPowerFromGrid"] = round(float(grid_power), 1)
         if mode is not None:
             body["chargeMode"] = AC_CHARGE_MODES[mode]
         self._set_boost(body, boost, boost_cutoff)
@@ -1808,7 +1881,7 @@ class MySigenSession:
         )
 
     async def async_set_ac_charge_mode(self, body: dict[str, Any]) -> None:
-        """Change the AC charger's mode or battery boost. Sent once."""
+        """Change the AC charger's mode, battery boost or grid charging. Sent once."""
         if self.ac_serial is None:
             raise MySigenRejectedError("set AC charging mode: not sent, no AC charger")
         await self._async_put("set AC charging mode", _AC_MODE_PATH, {
@@ -2067,13 +2140,14 @@ class MySigenSession:
             what, path.format(station_id=await self.async_station_id())
         )
 
-    async def async_available_modes(self) -> frozenset[int]:
-        """The operating mode codes the plant offers."""
-        return parse_available_modes(await self._async_station_get("modes", _MODES_PATH))
+    async def async_mode_choices(self) -> ModeChoices:
+        """The operating modes the plant offers and the owner's custom profiles."""
+        data = await self._async_station_get("modes", _MODES_PATH)
+        return ModeChoices(parse_available_modes(data), parse_custom_profiles(data))
 
-    async def async_operating_mode(self) -> int | None:
-        """The operating mode code in use."""
-        return parse_operating_mode(
+    async def async_current_mode(self) -> CurrentMode | None:
+        """The operating mode in use."""
+        return parse_current_mode(
             await self._async_station_get("operating mode", _MODE_PATH)
         )
 
@@ -2087,16 +2161,18 @@ class MySigenSession:
             await self._async_station_get("peak shaving", _PEAK_PATH)
         )
 
-    async def async_set_operating_mode(self, code: int) -> None:
-        """Choose the operating mode. Sent once."""
-        if code not in OPERATING_MODES.values():
-            raise ValueError(f"Operating mode {code!r} is not available for control")
+    async def async_set_operating_mode(self, mode: CurrentMode) -> None:
+        """Choose an operating mode or a custom profile. Sent once."""
+        if mode.code not in OPERATING_MODES.values() and not (
+            mode.code == CUSTOM_PROFILE_MODE and mode.profile_id is not None
+        ):
+            raise ValueError(f"Operating mode {mode!r} is not available for control")
         # The two reference clients name this field differently; both are sent.
         await self._async_put("set operating mode", _MODE_WRITE_PATH, {
             "stationId": await self._async_station_number(),
-            "operationMode": code,
-            "workingMode": code,
-            "profileId": -1,
+            "operationMode": mode.code,
+            "workingMode": mode.code,
+            "profileId": -1 if mode.profile_id is None else mode.profile_id,
         })
 
     async def async_set_battery_export(self, current: BatteryExport, allowed: bool) -> None:

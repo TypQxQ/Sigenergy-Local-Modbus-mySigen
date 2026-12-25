@@ -189,9 +189,9 @@ OFF, ON = api.AiSettings(False, True, 2), api.AiSettings(True, True, 2)
 
 
 class _VacationSession(_Session):
-    async def async_operating_mode(self):
+    async def async_current_mode(self):
         self.mode_reads = getattr(self, "mode_reads", 0) + 1
-        return self._next("mode")
+        return await super().async_current_mode()
 
     async def async_ai_settings(self):
         return self._next("vacation")
@@ -214,7 +214,7 @@ class _VacationCoordinator(_Coordinator):
         self.published.append(value)
 
     def publish_operating_mode(self, value):
-        self.modes.append(value)
+        self.modes.append(value.code)
 
 
 class TestVacationRules(unittest.IsolatedAsyncioTestCase):
