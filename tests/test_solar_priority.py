@@ -136,6 +136,19 @@ class TestChange(unittest.IsolatedAsyncioTestCase):
         plant = _Plant(solar(*CHARGER_FIRST), solar(*BATTERY_FIRST[:2]))
         with self.assertRaisesRegex(control.CommandNotConfirmed, "pvPriority"):
             await self.change(plant)
+        # So does another device that moved, or a device that lost its path.
+        before = solar(device(6, 3), device(5, 2), device(4, 1))
+        for entries, confirmed in (
+            ((device(6, 3), device(4, 2), device(5, 1)), True),
+            ((device(4, 3), device(5, 2), device(6, 1)), False),
+            ((device(6, 3, 8), device(4, 2), device(5, 1)), False),
+        ):
+            plant = _Plant(before, solar(*entries))
+            if confirmed:
+                self.assertEqual(await self.change(plant), "confirmed")
+                continue
+            with self.assertRaisesRegex(control.CommandNotConfirmed, "pvPriority"):
+                await self.change(plant)
 
 
 if __name__ == "__main__":

@@ -777,11 +777,17 @@ class SolarPriority:
             body["packPreheatingInfoVO"]["preheatingMode"] = None
         return body
 
+    def _around_the_two(self) -> tuple[Any, ...]:
+        """The list without which of the charger and battery holds which place."""
+        two = set(SOLAR_PRIORITIES.values())
+        paths = {int(e["sgDeviceType"]): e.get("smartLoadsPath") for e in self.entries}
+        return [None if code in two else code for code in self.order], paths, self._others
+
     def also_changed(self, before: SolarPriority) -> list[str]:
         """Names of the profile's other settings that differ from `before`."""
         names = (self.raw.keys() | before.raw.keys()) - {"pvPriority"}
         changed = sorted(name for name in names if self.raw.get(name) != before.raw.get(name))
-        if self._others != before._others or sorted(self.order) != sorted(before.order):
+        if self._around_the_two() != before._around_the_two():
             changed.append("pvPriority")
         return changed
 
