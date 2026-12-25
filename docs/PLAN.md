@@ -10,7 +10,7 @@
 ![Needs testers](https://img.shields.io/badge/needs_testers-10-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
-<sub>Updated 24 December 2026 · version 0.2.0b1</sub>
+<sub>Updated 25 December 2026 · version 0.2.0b2</sub>
 
 </div>
 
@@ -42,7 +42,7 @@
 | 🏖️ | **Sigen AI vacation mode** | A switch, as in the app; switched on one plant only |
 | 🌪️ | **Storm Watch** | An alert sensor; no plant with Storm Watch has been read yet |
 | ☀️ | **PV string names** | The app's names on the PV string devices; tried on one plant only |
-| 🔁 | **Grid sensors handed to Sigenergy ESS** | New in 0.2.0 Beta 1: a repair notice where Modbus V2.10 has the same readings; not yet seen on a real plant |
+| 🔁 | **Grid sensors handed to Sigenergy ESS** | New in 0.2.0 Beta 1: a repair notice where Modbus V2.10 has the same readings; seen on a real plant with the right six pairs; Beta 2 adds a choice to keep the sensors |
 | 🗺️ | **Other systems** | Other regions, models, firmware, and systems without a Gateway |
 | 🗣️ | **Translations** | Nine of the eleven languages need a native speaker |
 

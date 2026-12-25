@@ -458,10 +458,17 @@
       "title": "Sigenergy ESS dispose maintenant des capteurs de tension et de courant du réseau de {name}",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "init": {
             "title": "Supprimer les capteurs réseau en double ?",
-            "description": "À partir de la version 2.1.0, Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :\n\n{sensors}\n\n1. Activez les capteurs Sigenergy ESS souhaités. Ils sont désactivés au départ.\n2. Utilisez-les à la place dans vos tableaux de bord et automatisations. L'historique n'est pas repris.\n3. Validez ensuite pour supprimer les six capteurs mySigen.\n\nRien n'est supprimé avant la validation."
+            "description": "À partir de la version 2.1.0, Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :\n\n{sensors}\n\n1. Activez les capteurs Sigenergy ESS souhaités. Ils sont désactivés au départ.\n2. Utilisez-les à la place dans vos tableaux de bord et automatisations. L'historique n'est pas repris.\n3. Choisissez ensuite de supprimer les six capteurs mySigen ou de les garder. Si vous les gardez, cet avis ne reviendra pas.\n\nRien n'est supprimé avant votre choix.",
+            "menu_options": {
+              "remove": "Supprimer les six capteurs mySigen",
+              "keep": "Les garder et ignorer cet avis"
+            }
           }
+        },
+        "abort": {
+          "sensors_kept": "Les six capteurs mySigen restent. Si vous changez d'avis, affichez les réparations ignorées et rouvrez cet avis."
         }
       }
     }

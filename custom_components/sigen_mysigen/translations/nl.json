@@ -458,10 +458,17 @@
       "title": "Sigenergy ESS heeft nu de sensoren voor netspanning en netstroom van {name}",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "init": {
             "title": "De dubbele netsensoren verwijderen?",
-            "description": "Vanaf versie 2.1.0 leest Sigenergy ESS netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:\n\n{sensors}\n\n1. Schakel de gewenste sensoren van Sigenergy ESS in. Ze zijn eerst uitgeschakeld.\n2. Gebruik die in je dashboards en automatiseringen. De geschiedenis wordt niet overgezet.\n3. Verzend dit daarna om de zes mySigen-sensoren te verwijderen.\n\nEr wordt niets verwijderd totdat je dit verzendt."
+            "description": "Vanaf versie 2.1.0 leest Sigenergy ESS netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:\n\n{sensors}\n\n1. Schakel de gewenste sensoren van Sigenergy ESS in. Ze zijn eerst uitgeschakeld.\n2. Gebruik die in je dashboards en automatiseringen. De geschiedenis wordt niet overgezet.\n3. Kies daarna of je de zes mySigen-sensoren verwijdert of houdt. Als je ze houdt, komt deze melding niet terug.\n\nEr wordt niets verwijderd totdat je kiest.",
+            "menu_options": {
+              "remove": "De zes mySigen-sensoren verwijderen",
+              "keep": "Houden en deze melding negeren"
+            }
           }
+        },
+        "abort": {
+          "sensors_kept": "De zes mySigen-sensoren blijven. Bedenk je je, toon dan de genegeerde reparaties en open deze melding opnieuw."
         }
       }
     }

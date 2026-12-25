@@ -458,10 +458,17 @@
       "title": "Sigenergy ESS ma teraz czujniki napięcia i prądu sieci dla {name}",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "init": {
             "title": "Usunąć zduplikowane czujniki sieci?",
-            "description": "Od wersji 2.1.0 Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:\n\n{sensors}\n\n1. Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.\n2. Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.\n3. Następnie zatwierdź, aby usunąć sześć czujników mySigen.\n\nNic nie zostanie usunięte, dopóki nie zatwierdzisz."
+            "description": "Od wersji 2.1.0 Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:\n\n{sensors}\n\n1. Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.\n2. Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.\n3. Następnie wybierz, czy usunąć sześć czujników mySigen, czy je zachować. Jeśli je zachowasz, to powiadomienie nie wróci.\n\nNic nie zostanie usunięte, dopóki nie wybierzesz.",
+            "menu_options": {
+              "remove": "Usuń sześć czujników mySigen",
+              "keep": "Zachowaj je i zignoruj to powiadomienie"
+            }
           }
+        },
+        "abort": {
+          "sensors_kept": "Sześć czujników mySigen pozostaje. Jeśli zmienisz zdanie, pokaż zignorowane naprawy i otwórz to powiadomienie ponownie."
         }
       }
     }

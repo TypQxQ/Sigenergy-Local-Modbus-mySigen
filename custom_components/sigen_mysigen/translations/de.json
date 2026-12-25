@@ -458,10 +458,17 @@
       "title": "Sigenergy ESS hat jetzt die Sensoren für Netzspannung und Netzstrom von {name}",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "init": {
             "title": "Die doppelten Netzsensoren entfernen?",
-            "description": "Ab Version 2.1.0 liest Sigenergy ESS Netzspannung und Netzstrom jeder Phase lokal über Modbus, daher sind diese sechs mySigen-Sensoren doppelt:\n\n{sensors}\n\n1. Aktiviere die gewünschten Sensoren von Sigenergy ESS. Sie sind anfangs deaktiviert.\n2. Verwende sie stattdessen in deinen Dashboards und Automationen. Der Verlauf wird nicht übernommen.\n3. Sende dies danach ab, um die sechs mySigen-Sensoren zu entfernen.\n\nVor dem Absenden wird nichts entfernt."
+            "description": "Ab Version 2.1.0 liest Sigenergy ESS Netzspannung und Netzstrom jeder Phase lokal über Modbus, daher sind diese sechs mySigen-Sensoren doppelt:\n\n{sensors}\n\n1. Aktiviere die gewünschten Sensoren von Sigenergy ESS. Sie sind anfangs deaktiviert.\n2. Verwende sie stattdessen in deinen Dashboards und Automationen. Der Verlauf wird nicht übernommen.\n3. Wähle danach, ob die sechs mySigen-Sensoren entfernt oder behalten werden. Wenn du sie behältst, erscheint dieser Hinweis nicht wieder.\n\nVor deiner Auswahl wird nichts entfernt.",
+            "menu_options": {
+              "remove": "Die sechs mySigen-Sensoren entfernen",
+              "keep": "Behalten und diesen Hinweis ignorieren"
+            }
           }
+        },
+        "abort": {
+          "sensors_kept": "Die sechs mySigen-Sensoren bleiben. Wenn du es dir anders überlegst, zeige die ignorierten Reparaturen an und öffne diesen Hinweis erneut."
         }
       }
     }

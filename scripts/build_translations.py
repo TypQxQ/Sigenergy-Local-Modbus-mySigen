@@ -1643,8 +1643,11 @@ _REASONS = ("not_read_yet", "read_failed", "not_allowed", "not_reported")
 _LIMIT_REASONS = (*_REASONS, "no_time_slot", "several_time_slots", "limit_not_reported")
 KEYS.update({
     "issues.grid_sensors_in_modbus.title": "i_grid_title",
-    "issues.grid_sensors_in_modbus.fix_flow.step.confirm.title": "i_grid_step",
-    "issues.grid_sensors_in_modbus.fix_flow.step.confirm.description": "i_grid_desc",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.title": "i_grid_step",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.description": "i_grid_desc",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.menu_options.remove": "i_grid_remove",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.menu_options.keep": "i_grid_keep",
+    "issues.grid_sensors_in_modbus.fix_flow.abort.sensors_kept": "i_grid_kept",
 })
 for _entity, _names in (
     ("switch.battery_export", _REASONS), ("number.peak_shaving_limit", _LIMIT_REASONS),
@@ -1653,15 +1656,18 @@ for _entity, _names in (
     KEYS[f"{_attribute}.name"] = "why_unknown"
     KEYS.update({f"{_attribute}.state.{_reason}": f"why_{_reason}" for _reason in _names})
 _GRID_NOTICE: dict[str, tuple[str, ...]] = {
-    # title, question, intro, three steps, closing line.
+    # title, question, intro, three steps, closing line, the two choices, result of keeping.
     "sv": (
         "Sigenergy ESS har nu sensorerna för nätspänning och nätström för {name}",
         "Ta bort de dubbla nätsensorerna?",
         "Från version 2.1.0 läser Sigenergy ESS nätspänning och nätström per fas lokalt via Modbus, så dessa sex mySigen-sensorer är dubbletter:",
         "Aktivera de Sigenergy ESS-sensorer du vill ha. De är inaktiverade från början.",
         "Använd dem i dina paneler och automationer i stället. Historiken flyttas inte.",
-        "Skicka sedan det här för att ta bort de sex mySigen-sensorerna.",
-        "Inget tas bort förrän du skickar.",
+        "Välj sedan om de sex mySigen-sensorerna ska tas bort eller behållas. Behåller du dem kommer notisen inte tillbaka.",
+        "Inget tas bort förrän du väljer.",
+        "Ta bort de sex mySigen-sensorerna",
+        "Behåll dem och ignorera notisen",
+        "De sex mySigen-sensorerna är kvar. Ändrar du dig kan du visa ignorerade reparationer och öppna notisen igen.",
     ),
     "da": (
         "Sigenergy ESS har nu sensorerne for netspænding og netstrøm for {name}",
@@ -1669,8 +1675,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Fra version 2.1.0 læser Sigenergy ESS netspænding og netstrøm pr. fase lokalt via Modbus, så disse seks mySigen-sensorer er dubletter:",
         "Aktivér de Sigenergy ESS-sensorer, du vil have. De er deaktiveret fra starten.",
         "Brug dem i dine dashboards og automatiseringer i stedet. Historikken flyttes ikke.",
-        "Indsend derefter dette for at fjerne de seks mySigen-sensorer.",
-        "Intet fjernes, før du indsender.",
+        "Vælg derefter, om de seks mySigen-sensorer skal fjernes eller beholdes. Beholder du dem, kommer beskeden ikke igen.",
+        "Intet fjernes, før du vælger.",
+        "Fjern de seks mySigen-sensorer",
+        "Behold dem, og ignorer beskeden",
+        "De seks mySigen-sensorer bliver. Fortryder du, kan du vise ignorerede reparationer og åbne beskeden igen.",
     ),
     "nb": (
         "Sigenergy ESS har nå sensorene for nettspenning og nettstrøm for {name}",
@@ -1678,8 +1687,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Fra versjon 2.1.0 leser Sigenergy ESS nettspenning og nettstrøm per fase lokalt via Modbus, så disse seks mySigen-sensorene er duplikater:",
         "Aktiver de Sigenergy ESS-sensorene du vil ha. De er deaktivert fra starten.",
         "Bruk dem i dashbord og automasjoner i stedet. Historikken flyttes ikke.",
-        "Send deretter inn dette for å fjerne de seks mySigen-sensorene.",
-        "Ingenting fjernes før du sender inn.",
+        "Velg deretter om de seks mySigen-sensorene skal fjernes eller beholdes. Beholder du dem, kommer ikke varselet tilbake.",
+        "Ingenting fjernes før du velger.",
+        "Fjern de seks mySigen-sensorene",
+        "Behold dem og ignorer varselet",
+        "De seks mySigen-sensorene blir værende. Ombestemmer du deg, kan du vise ignorerte reparasjoner og åpne varselet igjen.",
     ),
     "de": (
         "Sigenergy ESS hat jetzt die Sensoren für Netzspannung und Netzstrom von {name}",
@@ -1687,8 +1699,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Ab Version 2.1.0 liest Sigenergy ESS Netzspannung und Netzstrom jeder Phase lokal über Modbus, daher sind diese sechs mySigen-Sensoren doppelt:",
         "Aktiviere die gewünschten Sensoren von Sigenergy ESS. Sie sind anfangs deaktiviert.",
         "Verwende sie stattdessen in deinen Dashboards und Automationen. Der Verlauf wird nicht übernommen.",
-        "Sende dies danach ab, um die sechs mySigen-Sensoren zu entfernen.",
-        "Vor dem Absenden wird nichts entfernt.",
+        "Wähle danach, ob die sechs mySigen-Sensoren entfernt oder behalten werden. Wenn du sie behältst, erscheint dieser Hinweis nicht wieder.",
+        "Vor deiner Auswahl wird nichts entfernt.",
+        "Die sechs mySigen-Sensoren entfernen",
+        "Behalten und diesen Hinweis ignorieren",
+        "Die sechs mySigen-Sensoren bleiben. Wenn du es dir anders überlegst, zeige die ignorierten Reparaturen an und öffne diesen Hinweis erneut.",
     ),
     "nl": (
         "Sigenergy ESS heeft nu de sensoren voor netspanning en netstroom van {name}",
@@ -1696,8 +1711,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Vanaf versie 2.1.0 leest Sigenergy ESS netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:",
         "Schakel de gewenste sensoren van Sigenergy ESS in. Ze zijn eerst uitgeschakeld.",
         "Gebruik die in je dashboards en automatiseringen. De geschiedenis wordt niet overgezet.",
-        "Verzend dit daarna om de zes mySigen-sensoren te verwijderen.",
-        "Er wordt niets verwijderd totdat je dit verzendt.",
+        "Kies daarna of je de zes mySigen-sensoren verwijdert of houdt. Als je ze houdt, komt deze melding niet terug.",
+        "Er wordt niets verwijderd totdat je kiest.",
+        "De zes mySigen-sensoren verwijderen",
+        "Houden en deze melding negeren",
+        "De zes mySigen-sensoren blijven. Bedenk je je, toon dan de genegeerde reparaties en open deze melding opnieuw.",
     ),
     "fr": (
         "Sigenergy ESS dispose maintenant des capteurs de tension et de courant du réseau de {name}",
@@ -1705,8 +1723,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "À partir de la version 2.1.0, Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :",
         "Activez les capteurs Sigenergy ESS souhaités. Ils sont désactivés au départ.",
         "Utilisez-les à la place dans vos tableaux de bord et automatisations. L'historique n'est pas repris.",
-        "Validez ensuite pour supprimer les six capteurs mySigen.",
-        "Rien n'est supprimé avant la validation.",
+        "Choisissez ensuite de supprimer les six capteurs mySigen ou de les garder. Si vous les gardez, cet avis ne reviendra pas.",
+        "Rien n'est supprimé avant votre choix.",
+        "Supprimer les six capteurs mySigen",
+        "Les garder et ignorer cet avis",
+        "Les six capteurs mySigen restent. Si vous changez d'avis, affichez les réparations ignorées et rouvrez cet avis.",
     ),
     "es": (
         "Sigenergy ESS ya tiene los sensores de tensión y corriente de red de {name}",
@@ -1714,8 +1735,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Desde la versión 2.1.0, Sigenergy ESS lee la tensión y la corriente de red de cada fase localmente por Modbus, así que estos seis sensores de mySigen están duplicados:",
         "Activa los sensores de Sigenergy ESS que quieras. Al principio están desactivados.",
         "Úsalos en tus paneles y automatizaciones. El historial no se traslada.",
-        "Después envía esto para eliminar los seis sensores de mySigen.",
-        "No se elimina nada hasta que lo envíes.",
+        "Después elige si quieres eliminar los seis sensores de mySigen o conservarlos. Si los conservas, este aviso no volverá.",
+        "No se elimina nada hasta que elijas.",
+        "Eliminar los seis sensores de mySigen",
+        "Conservarlos e ignorar este aviso",
+        "Los seis sensores de mySigen se conservan. Si cambias de idea, muestra las reparaciones ignoradas y vuelve a abrir este aviso.",
     ),
     "it": (
         "Sigenergy ESS ha ora i sensori di tensione e corrente di rete di {name}",
@@ -1723,8 +1747,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Dalla versione 2.1.0 Sigenergy ESS legge tensione e corrente di rete di ogni fase localmente via Modbus, quindi questi sei sensori mySigen sono duplicati:",
         "Abilita i sensori Sigenergy ESS che vuoi. All'inizio sono disabilitati.",
         "Usali nelle plance e nelle automazioni. Lo storico non viene trasferito.",
-        "Poi invia per rimuovere i sei sensori mySigen.",
-        "Nulla viene rimosso finché non invii.",
+        "Poi scegli se rimuovere i sei sensori mySigen o tenerli. Se li tieni, questo avviso non tornerà.",
+        "Nulla viene rimosso finché non scegli.",
+        "Rimuovi i sei sensori mySigen",
+        "Tienili e ignora questo avviso",
+        "I sei sensori mySigen restano. Se cambi idea, mostra le riparazioni ignorate e riapri questo avviso.",
     ),
     "fi": (
         "Sigenergy ESS sisältää nyt kohteen {name} verkkojännitteen ja verkkovirran anturit",
@@ -1732,8 +1759,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Versiosta 2.1.0 alkaen Sigenergy ESS lukee kunkin vaiheen verkkojännitteen ja verkkovirran paikallisesti Modbusin kautta, joten nämä kuusi mySigen-anturia ovat päällekkäisiä:",
         "Ota haluamasi Sigenergy ESS -anturit käyttöön. Ne ovat aluksi pois käytöstä.",
         "Käytä niitä kojelaudoissa ja automaatioissa. Historiaa ei siirretä.",
-        "Lähetä sen jälkeen tämä, niin kuusi mySigen-anturia poistetaan.",
-        "Mitään ei poisteta ennen lähettämistä.",
+        "Valitse sitten, poistetaanko kuusi mySigen-anturia vai säilytetäänkö ne. Jos säilytät ne, tämä ilmoitus ei palaa.",
+        "Mitään ei poisteta ennen valintaasi.",
+        "Poista kuusi mySigen-anturia",
+        "Säilytä ne ja ohita tämä ilmoitus",
+        "Kuusi mySigen-anturia säilyvät. Jos muutat mielesi, näytä ohitetut korjaukset ja avaa tämä ilmoitus uudelleen.",
     ),
     "pl": (
         "Sigenergy ESS ma teraz czujniki napięcia i prądu sieci dla {name}",
@@ -1741,8 +1771,11 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
         "Od wersji 2.1.0 Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:",
         "Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.",
         "Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.",
-        "Następnie zatwierdź, aby usunąć sześć czujników mySigen.",
-        "Nic nie zostanie usunięte, dopóki nie zatwierdzisz.",
+        "Następnie wybierz, czy usunąć sześć czujników mySigen, czy je zachować. Jeśli je zachowasz, to powiadomienie nie wróci.",
+        "Nic nie zostanie usunięte, dopóki nie wybierzesz.",
+        "Usuń sześć czujników mySigen",
+        "Zachowaj je i zignoruj to powiadomienie",
+        "Sześć czujników mySigen pozostaje. Jeśli zmienisz zdanie, pokaż zignorowane naprawy i otwórz to powiadomienie ponownie.",
     ),
 }
 _UNKNOWN: dict[str, tuple[str, ...]] = {
@@ -1848,9 +1881,11 @@ _UNKNOWN: dict[str, tuple[str, ...]] = {
         "Przedział czasowy nie ma limitu",
     ),
 }
-for _language, (_title, _step, _intro, _s1, _s2, _s3, _end) in _GRID_NOTICE.items():
+for _language, _texts in _GRID_NOTICE.items():
+    _title, _step, _intro, _s1, _s2, _s3, _end, _remove, _keep, _kept = _texts
     LANGUAGES[_language].update({
         "i_grid_title": _title, "i_grid_step": _step,
+        "i_grid_remove": _remove, "i_grid_keep": _keep, "i_grid_kept": _kept,
         "i_grid_desc": f"{_intro}\n\n{{sensors}}\n\n1. {_s1}\n2. {_s2}\n3. {_s3}\n\n{_end}",
     })
 for _language, (_name, *_texts) in _UNKNOWN.items():

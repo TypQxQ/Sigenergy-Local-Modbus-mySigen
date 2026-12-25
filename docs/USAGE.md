@@ -61,7 +61,7 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 
 On plants with Modbus V2.10, Sigenergy ESS 2.1.0 and later reads the grid voltage and current of each phase locally, so the add-on's six sensors are duplicates there. The add-on compares the readings themselves, not the firmware version:
 
-- **You already have the six sensors:** a repair notice under **Settings → System → Repairs** lists each one with the Sigenergy ESS sensor that replaces it. Enable the ones you want (they are disabled at first), change your dashboards and automations, then submit the notice. Only then are the six removed. If you ignore the notice, they stay. History isn't moved.
+- **You already have the six sensors:** a repair notice under **Settings → System → Repairs** lists each one with the Sigenergy ESS sensor that replaces it. Enable the ones you want (they are disabled at first), change your dashboards and automations, then choose **Remove the six mySigen sensors** in the notice. Only then are they removed. To have them stay for good, choose **Keep them and ignore this notice**: it does not come back, also after updates. You can still find it among the ignored repairs. History isn't moved.
 - **New connection:** the six aren't added.
 - **Sigenergy ESS has no such readings on your plant:** nothing changes.
 

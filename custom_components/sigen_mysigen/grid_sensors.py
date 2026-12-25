@@ -3,7 +3,8 @@
 They are removed only on plants where Sigenergy ESS reads the same values
 over Modbus, and only after the user confirmed a repair notice that names
 the sensors to use instead. A connection that never had them does not get
-them on such a plant.
+them on such a plant. A user who chose to keep them keeps them: the notice is
+then ignored in Home Assistant, which is also where that choice is stored.
 """
 from __future__ import annotations
 
@@ -38,6 +39,12 @@ def _registered(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, er.Registr
     }
 
 
+def _user_keeps_them(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Whether the user ignored the notice, which means keep the sensors."""
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id(entry))
+    return issue is not None and issue.dismissed_version is not None
+
+
 def _provided_by_modbus(hass: HomeAssistant, coordinator: MySigenCoordinator) -> bool:
     gateway = coordinator.data.gateway if coordinator.data else None
     if gateway is None:
@@ -67,6 +74,8 @@ def async_grid_sensors_wanted(hass: HomeAssistant, coordinator: MySigenCoordinat
     entry = coordinator.config_entry
     if entry.data.get(CONF_GRID_SENSORS_IN_MODBUS):
         return False
+    if _user_keeps_them(hass, entry):
+        return True
     in_use = any(not entity.disabled for entity in _registered(hass, entry).values())
     if in_use or not _provided_by_modbus(hass, coordinator):
         return True

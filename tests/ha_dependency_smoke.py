@@ -124,15 +124,37 @@ async def check_grid_sensor_handover(hass):
     _, keys = await set_up(entry)
     assert six <= keys
 
-    # Confirming removes exactly the six, and they do not come back.
+    # Keeping them ignores the notice, and it stays ignored when raised again,
+    # as after a restart. Even with all six disabled they are not removed.
+    fix = await repairs.async_create_fix_flow(hass, issue.issue_id, issue.data)
+    fix.hass, fix.context = hass, {"issue_id": issue.issue_id}
+    fix.flow_id, fix.handler = "keep", const.DOMAIN
+    assert (await fix.async_step_keep({}))["reason"] == "sensors_kept"
+    listeners, _ = await set_up(entry)
+    listeners[0]()
+    assert notice(entry).dismissed_version is not None
+    ids = [
+        registry.async_get_entity_id("sensor", const.DOMAIN, f"{entry.entry_id}_{key}")
+        for key in six
+    ]
+    for entity_id in ids:
+        registry.async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    await set_up(entry)
+    assert all(registry.async_get(entity_id) for entity_id in ids)
+    assert not entry.data.get(const.CONF_GRID_SENSORS_IN_MODBUS)
+    for entity_id in ids:
+        registry.async_update_entity(entity_id, disabled_by=None)
+
+    # Removing takes exactly the six, and they do not come back.
     before = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
     fix = await repairs.async_create_fix_flow(hass, issue.issue_id, issue.data)
     fix.hass, fix.context = hass, {"issue_id": issue.issue_id}
     fix.flow_id, fix.handler = "fix", const.DOMAIN
-    form = await fix.async_step_init()
-    assert form["type"] == "form" and form["description_placeholders"] == issue.translation_placeholders
+    menu = await fix.async_step_init()
+    assert menu["type"] == "menu" and list(menu["menu_options"]) == ["remove", "keep"]
+    assert menu["description_placeholders"] == issue.translation_placeholders
     assert six <= {uid.removeprefix("01OLD_") for uid in before}
-    assert (await fix.async_step_confirm({}))["type"] == "create_entry"
+    assert (await fix.async_step_remove({}))["type"] == "create_entry"
     after = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
     assert before - after == {f"01OLD_{key}" for key in six}
     modbus.data["plant"] = {}

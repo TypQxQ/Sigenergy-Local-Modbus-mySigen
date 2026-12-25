@@ -458,10 +458,17 @@
       "title": "Sigenergy ESS now has the grid voltage and current sensors of {name}",
       "fix_flow": {
         "step": {
-          "confirm": {
+          "init": {
             "title": "Remove the duplicate grid sensors?",
-            "description": "From version 2.1.0, Sigenergy ESS reads the grid voltage and current of each phase locally over Modbus, so these six mySigen sensors are duplicates:\n\n{sensors}\n\n1. Enable the Sigenergy ESS sensors you want. They are disabled at first.\n2. Use them in your dashboards and automations instead. History is not moved.\n3. Then submit this to remove the six mySigen sensors.\n\nNothing is removed until you submit."
+            "description": "From version 2.1.0, Sigenergy ESS reads the grid voltage and current of each phase locally over Modbus, so these six mySigen sensors are duplicates:\n\n{sensors}\n\n1. Enable the Sigenergy ESS sensors you want. They are disabled at first.\n2. Use them in your dashboards and automations instead. History is not moved.\n3. Then choose whether to remove the six mySigen sensors or keep them. If you keep them, this notice does not come back.\n\nNothing is removed until you choose.",
+            "menu_options": {
+              "remove": "Remove the six mySigen sensors",
+              "keep": "Keep them and ignore this notice"
+            }
           }
+        },
+        "abort": {
+          "sensors_kept": "The six mySigen sensors stay. To change your mind, show the ignored repairs and open this notice again."
         }
       }
     }
