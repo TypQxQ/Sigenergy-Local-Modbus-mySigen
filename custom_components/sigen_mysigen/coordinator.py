@@ -22,10 +22,12 @@ from homeassistant.util import dt as dt_util
 
 from .api import (
     AcChargeMode,
+    AcOutput,
     BatteryExport,
     GridCurrentLimit,
     CurrentMode,
     DcChargeMode,
+    DayPrices,
     DcChargeSetting,
     GridConnection,
     PeakShaving,
@@ -46,6 +48,7 @@ from .api import (
     SmartLoad,
     SmartLoadState,
     SolarPriority,
+    prices_read_due,
     read_retry_wait,
     smart_load_read_due,
     StormWatch,
@@ -83,6 +86,9 @@ _BACKOFF_MAX = 900.0
 _SETTINGS_INTERVAL = 600.0
 # How often the station's charger list is read again.
 _CHARGER_RECHECK = 3600.0
+# How often the electricity prices are read. The list holds the coming prices
+# too, so the add-on changes price by itself in between.
+_PRICES_INTERVAL = 3600.0
 # How often the operating modes and custom profiles are listed again.
 _MODES_RECHECK = 3600.0
 # A failed charger, Storm Watch or smart load read is tried again this soon,
@@ -188,6 +194,18 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         # The mode codes the charger offers; read once, empty until then.
         self.ac_supported_modes: frozenset[int] = frozenset()
         self.ac_session_energy: float | None = None
+        # Today's electricity prices; read only while a price sensor is enabled.
+        self.prices: DayPrices | None = None
+        self.shown_prices: set[str] = set()
+        self._prices_read_at = float("-inf")
+        # Failed reads in a row, and when to try again after them.
+        self._prices_failures = 0
+        self._prices_retry_at = 0.0
+        # The AC charger's phases. Read only while the dropdown is enabled.
+        self.ac_output: AcOutput | None = None
+        self.ac_phases_shown = False
+        self._ac_output_read_at = float("-inf")
+        self._ac_output_failures = 0
         self._charger_read_at = float("-inf")
         # Charger reads in a row in which a value failed.
         self._charger_failures = 0
@@ -315,6 +333,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         """Read the settings again at the next poll."""
         self._settings_read_at = float("-inf")
         self._charger_read_at = float("-inf")
+        self._ac_output_read_at = float("-inf")
         self._smart_load_read_at = float("-inf")
 
     @property
@@ -375,6 +394,10 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
     def publish_ac_charge_mode(self, value: AcChargeMode) -> None:
         self.ac_charge_mode = value
         self.remember_ac_grid_power(value.grid_power)
+        self.async_update_listeners()
+
+    def publish_ac_output(self, value: AcOutput) -> None:
+        self.ac_output = value
         self.async_update_listeners()
 
     def publish_dc_charge_mode(self, value: DcChargeMode) -> None:
@@ -503,6 +526,76 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             self._charger_failures = self._charger_failures + 1 if failed else 0
             if failed:
                 self._charger_read_at = _retry_read_at(now, self._charger_failures)
+
+    async def _async_read_ac_output(self) -> None:
+        """Read the AC charger's phases. A failing read clears them."""
+        async with self.command_lock:
+            if self.rate_limit_wait:
+                return
+            now = time.monotonic()
+            self._ac_output_read_at = now
+            try:
+                self.ac_output = await self.session.async_ac_output()
+                self._ac_output_failures = 0
+            except (MySigenConnectionError, MySigenPermissionError) as err:
+                _LOGGER.debug("mySigen AC charger phases read failed: %s", err)
+                self.ac_output = None
+                self._ac_output_failures += 1
+                self._ac_output_read_at = _retry_read_at(now, self._ac_output_failures)
+
+    @property
+    def prices_known(self) -> bool:
+        """Whether the price list covers this moment.
+
+        A list read earlier today still applies after a failed read. One that
+        has run out never does: its last price must not stand in for a later one.
+        """
+        now = dt_util.now().replace(tzinfo=None)
+        return (
+            self.prices is not None and self.prices.day == now.date()
+            and now < self.prices.listed_until
+        )
+
+    def price_now(self, kind: str) -> float | None:
+        """The buy or sell price per kWh that applies now."""
+        if self.prices is None:
+            return None
+        point = self.prices.at(dt_util.now().replace(tzinfo=None))
+        return getattr(point, kind) if point is not None else None
+
+    async def _async_read_prices(self) -> None:
+        """Read today's electricity prices."""
+        async with self.command_lock:
+            if self.rate_limit_wait:
+                return
+            now = time.monotonic()
+            self._prices_read_at = now
+            try:
+                prices = await self.session.async_day_prices(dt_util.now().date())
+                if prices is None:
+                    raise MySigenConnectionError("no readable price list")
+            except (MySigenConnectionError, MySigenPermissionError) as err:
+                _LOGGER.debug("mySigen electricity price read failed: %s", err)
+                self._prices_failures += 1
+                self._prices_retry_at = now + read_retry_wait(
+                    self._prices_failures, start=_READ_RETRY, longest=_SETTINGS_INTERVAL,
+                )
+                return
+            self.prices = prices
+            self._prices_failures = 0
+
+    @property
+    def _prices_due(self) -> bool:
+        if not self.shown_prices:
+            return False
+        now = time.monotonic()
+        if self._prices_failures:
+            return now >= self._prices_retry_at
+        return prices_read_due(
+            self.prices, now=dt_util.now().replace(tzinfo=None),
+            since_read=now - self._prices_read_at,
+            interval=_PRICES_INTERVAL, shortest=_SETTINGS_INTERVAL,
+        )
 
     async def _async_recheck_chargers(self) -> None:
         """Read the station's charger list again; reload when it changed.
@@ -750,6 +843,13 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 and time.monotonic() - self._charger_read_at >= _SETTINGS_INTERVAL
             ):
                 await self._async_read_charger()
+            if (
+                self.ac_phases_shown and self.has_ac_charger
+                and time.monotonic() - self._ac_output_read_at >= _SETTINGS_INTERVAL
+            ):
+                await self._async_read_ac_output()
+            if self._prices_due:
+                await self._async_read_prices()
             if (
                 self.session.storm_watch_shown
                 and time.monotonic() - self._storm_read_at >= _SETTINGS_INTERVAL

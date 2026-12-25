@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Auto laden",
+        "heat_pump": "Warmtepomp",
+        "hot_water": "Warm water",
+        "floor_heating": "Vloerverwarming",
+        "heating_and_cooling": "Verwarming en koeling",
+        "air_conditioner": "Airconditioning",
+        "pool_pump": "Zwembadpomp",
+        "washing_machine": "Wasmachine",
+        "tumble_dryer": "Wasdroger",
+        "dishwasher": "Vaatwasser",
+        "oven": "Oven",
+        "other": "Anders"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Automatisch",
           "manual": "Handmatig"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Stroomprijs inkoop (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Stroomprijs teruglevering (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Automatisch",
           "manual": "Handmatig"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "AC-laden, fasen (mySigen)",
+        "state": {
+          "one_phase": "1 fase",
+          "three_phases": "3 fasen",
+          "auto": "Automatisch, 1 of 3 fasen"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Batterij-override annuleren",
       "description": "Beëindigt de lopende batterij-override, ook een die in de mySigen-app is gestart.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-verbinding",
+          "description": "Welke verbinding moet worden gebruikt. Kan worden weggelaten als er maar één is."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Gepland verbruik toevoegen",
+      "description": "Vertelt Sigen AI vooraf over een groot verbruik, zoals het laden van de auto, zodat de batterij daarop kan worden gepland. Het is alleen een prognose: er wordt geen apparaat gestart. Werkt alleen in de modus Sigen AI.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-verbinding",
+          "description": "Welke verbinding moet worden gebruikt. Kan worden weggelaten als er maar één is."
+        },
+        "type": {
+          "name": "Soort verbruik",
+          "description": "Wat het verbruik is."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Wanneer het verbruik start, op een heel kwartier."
+        },
+        "duration": {
+          "name": "Duur",
+          "description": "Minuten, in stappen van 15. Het verbruik moet uiterlijk morgen om middernacht eindigen."
+        },
+        "power": {
+          "name": "Vermogen",
+          "description": "Verwacht vermogen in kW."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Gepland verbruik verwijderen",
+      "description": "Verwijdert één gepland verbruik, ook als het in de mySigen-app is toegevoegd.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen-verbinding",
+          "description": "Welke verbinding moet worden gebruikt. Kan worden weggelaten als er maar één is."
+        },
+        "event_id": {
+          "name": "ID van het verbruik",
+          "description": "De event_id uit \"Gepland verbruik ophalen\" of \"Gepland verbruik toevoegen\"."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Gepland verbruik ophalen",
+      "description": "Toont het verbruik dat aan Sigen AI is doorgegeven, met de ID's.",
       "fields": {
         "config_entry_id": {
           "name": "mySigen-verbinding",

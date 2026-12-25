@@ -109,6 +109,22 @@
         "pl": "Polski",
         "sv": "Svenska"
       }
+    },
+    "planned_load_type": {
+      "options": {
+        "car_charging": "Car charging",
+        "heat_pump": "Heat pump",
+        "hot_water": "Hot water",
+        "floor_heating": "Floor heating",
+        "heating_and_cooling": "Heating and cooling",
+        "air_conditioner": "Air conditioner",
+        "pool_pump": "Pool pump",
+        "washing_machine": "Washing machine",
+        "tumble_dryer": "Tumble dryer",
+        "dishwasher": "Dishwasher",
+        "oven": "Oven",
+        "other": "Other"
+      }
     }
   },
   "entity": {
@@ -297,6 +313,12 @@
           "auto": "Auto",
           "manual": "Manual"
         }
+      },
+      "electricity_buy_price": {
+        "name": "Electricity buy price (mySigen)"
+      },
+      "electricity_sell_price": {
+        "name": "Electricity sell price (mySigen)"
       }
     },
     "number": {
@@ -405,6 +427,14 @@
         "state": {
           "auto": "Auto",
           "manual": "Manual"
+        }
+      },
+      "ac_charger_phases": {
+        "name": "AC charging phases (mySigen)",
+        "state": {
+          "one_phase": "1 phase",
+          "three_phases": "3 phases",
+          "auto": "Automatic, 1 or 3 phases"
         }
       }
     },
@@ -515,6 +545,56 @@
     "cancel_battery_override": {
       "name": "Cancel battery override",
       "description": "Ends the running battery override, including one started in the mySigen app.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen connection",
+          "description": "Which connection to use. Can be left out when there is only one."
+        }
+      }
+    },
+    "add_planned_load": {
+      "name": "Add planned load",
+      "description": "Tells Sigen AI in advance about a large load, such as charging the car, so it can plan the battery for it. It is only a forecast: no appliance is started. Works only in Sigen AI mode.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen connection",
+          "description": "Which connection to use. Can be left out when there is only one."
+        },
+        "type": {
+          "name": "Type of load",
+          "description": "What the load is."
+        },
+        "start": {
+          "name": "Start",
+          "description": "When the load starts, on a quarter of an hour."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Minutes, in steps of 15. The load must end by midnight tomorrow."
+        },
+        "power": {
+          "name": "Power",
+          "description": "Expected power in kW."
+        }
+      }
+    },
+    "remove_planned_load": {
+      "name": "Remove planned load",
+      "description": "Removes one planned load, including one added in the mySigen app.",
+      "fields": {
+        "config_entry_id": {
+          "name": "mySigen connection",
+          "description": "Which connection to use. Can be left out when there is only one."
+        },
+        "event_id": {
+          "name": "Load ID",
+          "description": "The event_id from \"Get planned loads\" or \"Add planned load\"."
+        }
+      }
+    },
+    "get_planned_loads": {
+      "name": "Get planned loads",
+      "description": "Lists the loads Sigen AI has been told about, with their IDs.",
       "fields": {
         "config_entry_id": {
           "name": "mySigen connection",

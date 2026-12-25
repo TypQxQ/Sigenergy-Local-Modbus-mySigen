@@ -7,16 +7,19 @@ Run with Home Assistant Core installed and the repository root on the path:
 It imports every module, builds each config flow form, serializes it the way
 Home Assistant's flow view does, and validates the action schemas. It also
 hands the six grid sensors over to Sigenergy ESS on real registries, and checks
-that a setting without a value says why. It does not start Home Assistant or
+that a setting without a value says why, that the electricity price follows the
+clock, and that the planned load actions run. It does not start Home Assistant or
 contact mySigen.
 """
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 import importlib
 from pathlib import Path
 import tempfile
 from types import MappingProxyType, SimpleNamespace
+from unittest.mock import patch
 
 import probatio
 from homeassistant import loader
@@ -28,6 +31,7 @@ from homeassistant.helpers import (
     entity_registry as er,
     issue_registry as ir,
 )
+from homeassistant.util import dt as dt_util
 
 PACKAGE = "custom_components.sigen_mysigen"
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components/sigen_mysigen"
@@ -333,6 +337,130 @@ async def check_profiles_and_grid_charging(hass):
         assert power.available and power.native_value == shown
 
 
+async def check_prices(hass):
+    """The price follows the clock between reads, and a failed read keeps the list."""
+    coordinator_module = importlib.import_module(f"{PACKAGE}.coordinator")
+    sensor = importlib.import_module(f"{PACKAGE}.sensor")
+    api = importlib.import_module(f"{PACKAGE}.api")
+    base = coordinator_module.MySigenCoordinator
+    asked = []
+    clock = SimpleNamespace(now=datetime(2026, 12, 25, 10, 5, tzinfo=timezone.utc), tick=1000.0)
+
+    async def day_prices(day):
+        asked.append(day)
+        if isinstance(answer, Exception):
+            raise answer
+        return api.parse_day_prices(answer, day)
+
+    class Coordinator:
+        prices_known = base.prices_known
+        price_now = base.price_now
+        _prices_due = base._prices_due
+        _async_read_prices = base._async_read_prices
+
+    coordinator = Coordinator()
+    coordinator.__dict__.update(
+        hass=hass, config_entry=hass.config_entries.async_get_entry("01OLD"),
+        last_update_success=True, command_lock=asyncio.Lock(), rate_limit_wait=0, prices=None,
+        shown_prices=set(), _prices_read_at=float("-inf"), _prices_failures=0,
+        _prices_retry_at=0.0, session=SimpleNamespace(async_day_prices=day_prices),
+    )
+    buy = sensor.ElectricityPrice(coordinator, "electricity_buy_price")
+    sell = sensor.ElectricityPrice(coordinator, "electricity_sell_price")
+
+    async def poll(minutes=0):
+        clock.now += timedelta(minutes=minutes)
+        clock.tick += minutes * 60
+        if coordinator._prices_due:
+            await coordinator._async_read_prices()
+        return (buy.native_value, sell.native_value) if buy.available else None
+
+    def listed(hours):
+        return {"pricePoints": [
+            {"localTime": f"{clock.now:%Y-%m-%d}T{hour:02d}:00:00", "buyPrice": hour, "sellPrice": -hour}
+            for hour in range(hours)
+        ]}
+
+    hass.config.currency = "SEK"
+    assert buy.native_unit_of_measurement == "SEK/kWh"
+    with (
+        patch.object(coordinator_module.dt_util, "now", lambda: clock.now),
+        patch.object(coordinator_module.time, "monotonic", lambda: clock.tick),
+    ):
+        answer = listed(24)
+        # No price sensor enabled: nothing is asked for.
+        assert await poll() is None and not asked
+        coordinator.shown_prices.add(buy.unique_id)
+        assert await poll() == (10, -10)
+        # 11:00, still from the first answer.
+        assert await poll(55) == (11, -11) and len(asked) == 1
+        # The next read fails: the list still applies, and it is tried again soon.
+        answer = api.MySigenConnectionError("x")
+        assert await poll(6) == (11, -11) and len(asked) == 2
+        assert await poll(1) == (11, -11) and len(asked) == 3
+        assert await poll(1) == (11, -11) and len(asked) == 3
+        # A new day without an answer: no price is made up.
+        assert await poll(13 * 60) is None
+        answer = listed(1)
+        assert await poll(10) == (0, 0)
+        # A list that has run out: its last price must not stand in for later ones.
+        answer = listed(3)
+        await poll(60)
+        assert clock.now.hour == 1 and await poll(60) == (2, -2)
+        assert await poll(60) is None
+        # An answer without prices is shown as unknown.
+        answer = {"pricePoints": []}
+        assert await poll(60) == (None, None)
+
+
+async def check_ac_phases(hass):
+    """The dropdown shows and offers what the charger reports."""
+    select = importlib.import_module(f"{PACKAGE}.select")
+    api = importlib.import_module(f"{PACKAGE}.api")
+    coordinator = SimpleNamespace(
+        hass=hass, config_entry=hass.config_entries.async_get_entry("01OLD"),
+        last_update_success=True, ac_output=None,
+    )
+    entity = select.AcPhases(coordinator, "ac_charger_phases")
+    assert not entity.available and not entity.entity_registry_enabled_default
+    coordinator.ac_output = api.parse_ac_output(
+        {"phaseType": 1, "phaseAutoSwitch": None, "isSupportThreePhase": True})
+    assert entity.available and entity.current_option == "three_phases"
+    assert entity.options == ["one_phase", "three_phases"]
+
+
+async def check_planned_load_actions(hass, addon):
+    """The three actions run on real services, with local times and an answer."""
+    const = importlib.import_module(f"{PACKAGE}.const")
+    api = importlib.import_module(f"{PACKAGE}.api")
+    commands = importlib.import_module(f"{PACKAGE}.commands")
+    await addon.async_setup(hass, {})
+    start = dt_util.now().replace(hour=22, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    load = api.PlannedLoad(4, start.replace(tzinfo=None), 60, 11.0, "e1")
+    given = {}
+
+    async def added(_coordinator, **kwargs):
+        given.update(kwargs)
+        return load
+
+    async def listed(_coordinator):
+        return (load,)
+
+    with (
+        patch.object(addon, "_target_coordinator", lambda hass, call: None),
+        patch.object(commands, "async_add_planned_load", added),
+        patch.object(commands, "async_get_planned_loads", listed),
+    ):
+        answer = await hass.services.async_call(const.DOMAIN, "add_planned_load", {
+            "type": "car_charging", "start": dt_util.as_utc(start).isoformat(),
+            "duration": 60, "power": 11,
+        }, blocking=True, return_response=True)
+        assert given["start"] == load.start and answer["event_id"] == "e1"
+        answer = await hass.services.async_call(
+            const.DOMAIN, "get_planned_loads", {}, blocking=True, return_response=True)
+        assert [row["type"] for row in answer["loads"]] == ["car_charging"]
+
+
 async def main():
     # Every module must import; a missing dependency shows up here.
     for path in sorted(COMPONENT.glob("*.py")):
@@ -382,6 +510,11 @@ async def main():
     assert rejects(start, {"mode": "charging", "duration": 1441})
     assert rejects(start, {"mode": "turbo", "duration": 60})
     assert rejects(start, {"mode": "charging", "duration": 60, "power_limit": 0})
+    planned = {"type": "car_charging", "start": "2026-12-26 02:00", "duration": 180, "power": 11}
+    assert addon._ADD_LOAD_SCHEMA(planned)["power"] == 11.0
+    for wrong in ({"type": "sauna"}, {"start": "x"}, {"duration": 10}, {"power": 0}):
+        assert rejects(addon._ADD_LOAD_SCHEMA, {**planned, **wrong})
+    assert rejects(addon._REMOVE_LOAD_SCHEMA, {})
     assert addon._CANCEL_SCHEMA({}) == {}
     assert addon._CANCEL_SCHEMA({"config_entry_id": "01ENTRY"}) == {"config_entry_id": "01ENTRY"}
 
@@ -398,6 +531,9 @@ async def main():
         await check_unknown_reasons(hass)
         await check_solar_priority(hass)
         await check_profiles_and_grid_charging(hass)
+        await check_prices(hass)
+        await check_ac_phases(hass)
+        await check_planned_load_actions(hass, addon)
         await hass.async_stop(force=True)
     print("Add-on imports, forms and action schemas pass on Home Assistant")
 

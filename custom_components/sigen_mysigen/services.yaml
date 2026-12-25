@@ -43,3 +43,65 @@ cancel_battery_override:
       selector:
         config_entry:
           integration: sigen_mysigen
+
+add_planned_load:
+  fields:
+    config_entry_id: &entry
+      required: false
+      selector:
+        config_entry:
+          integration: sigen_mysigen
+    type:
+      required: true
+      default: car_charging
+      selector:
+        select:
+          translation_key: planned_load_type
+          options:
+            - car_charging
+            - heat_pump
+            - hot_water
+            - floor_heating
+            - heating_and_cooling
+            - air_conditioner
+            - pool_pump
+            - washing_machine
+            - tumble_dryer
+            - dishwasher
+            - oven
+            - other
+    start:
+      required: true
+      selector:
+        datetime:
+    duration:
+      required: true
+      default: 60
+      selector:
+        number:
+          min: 15
+          max: 2880
+          step: 15
+          unit_of_measurement: min
+          mode: box
+    power:
+      required: true
+      selector:
+        number:
+          min: 0.1
+          max: 100
+          step: 0.1
+          unit_of_measurement: kW
+          mode: box
+
+remove_planned_load:
+  fields:
+    config_entry_id: *entry
+    event_id:
+      required: true
+      selector:
+        text:
+
+get_planned_loads:
+  fields:
+    config_entry_id: *entry

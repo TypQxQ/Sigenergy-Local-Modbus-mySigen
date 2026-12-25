@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import (
     AC_CHARGE_MODES,
+    AC_PHASES,
     AI_STRATEGIES,
     CUSTOM_PROFILE_MODE,
     CONTROL_MODES,
@@ -26,6 +27,7 @@ from .commands import async_run_setting
 from .const import CONF_OVERRIDE_MODE, CONF_PLANT_ENTRY_ID
 from .control import (
     async_set_ac_charge_mode,
+    async_set_ac_phases,
     async_set_ai_strategy,
     async_set_dc_charge_mode,
     async_set_operating_mode,
@@ -53,6 +55,7 @@ async def async_setup_entry(
         entities.append(SolarPrioritySelect(coordinator, "solar_priority"))
     if coordinator.has_ac_charger:
         entities.append(AcChargingMode(coordinator, "ac_charger_charging_mode"))
+        entities.append(AcPhases(coordinator, "ac_charger_phases"))
     entities.extend(SmartLoadModeSelect(coordinator, load) for load in coordinator.smart_loads)
     async_add_entities(entities)
 
@@ -250,6 +253,46 @@ class AcChargingMode(MySigenEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         await async_run_setting(
             self.coordinator, async_set_ac_charge_mode(self.coordinator, mode=option)
+        )
+
+
+class AcPhases(MySigenEntity, SelectEntity):
+    """How many phases the AC charger uses. It stays until changed back.
+
+    The phases are one extra read every ten minutes, so they are only read
+    while this is enabled.
+    """
+
+    _attr_entity_registry_enabled_default = False
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.coordinator.ac_phases_shown = True
+        await self.coordinator.async_request_refresh()
+
+    async def async_will_remove_from_hass(self) -> None:
+        self.coordinator.ac_phases_shown = False
+        await super().async_will_remove_from_hass()
+
+    @property
+    def options(self) -> list[str]:
+        output = self.coordinator.ac_output
+        if output is None:
+            return list(AC_PHASES)
+        return [key for key in AC_PHASES if key in output.offered or key == output.phases]
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.current_option is not None
+
+    @property
+    def current_option(self) -> str | None:
+        output = self.coordinator.ac_output
+        return output.phases if output is not None else None
+
+    async def async_select_option(self, option: str) -> None:
+        await async_run_setting(
+            self.coordinator, async_set_ac_phases(self.coordinator, phases=option)
         )
 
 
