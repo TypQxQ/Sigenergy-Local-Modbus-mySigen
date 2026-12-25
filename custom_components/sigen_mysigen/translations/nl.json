@@ -15,6 +15,13 @@
           "region": "De regio waarin je mySigen-account is aangemaakt."
         }
       },
+      "code": {
+        "title": "Voer de code van mySigen in",
+        "description": "mySigen heeft een code gemaild naar {username}. Voer die binnen enkele minuten in. Gebruik de nieuwste als je er meer hebt ontvangen.",
+        "data": {
+          "code": "Code"
+        }
+      },
       "settings": {
         "title": "mySigen-instellingen",
         "description": "Het account hoort bij deze installatie. Kies hoe vaak Home Assistant van mySigen leest en wat het mag aansturen. Je kunt dit later wijzigen door de verbinding opnieuw te configureren.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Opnieuw inloggen bij mySigen",
-        "description": "Voer het huidige wachtwoord voor {username} in.",
+        "description": "Voer het huidige wachtwoord voor {username} in. mySigen kan daarna een code naar dat adres mailen.",
         "data": {
           "password": "Wachtwoord"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen accepteerde dit e-mailadres en wachtwoord niet voor de gekozen regio.",
+      "invalid_code": "mySigen accepteerde de code niet. Gebruik de code uit de nieuwste e-mail.",
+      "code_expired": "De code is niet meer geldig. Verzend opnieuw om een nieuwe te krijgen.",
       "cannot_connect": "mySigen is niet bereikbaar. Controleer de verbinding en probeer het opnieuw.",
       "login_rejected": "mySigen antwoordde met een serverfout in plaats van in te loggen. Nieuwere versies van mySigen accepteren deze inlogmethode mogelijk niet meer.",
       "rate_limited": "mySigen beperkt op dit moment het aantal verzoeken. Wacht een paar minuten en probeer het opnieuw.",

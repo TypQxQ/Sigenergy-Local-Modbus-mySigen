@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Awaitable, Callable
 import copy
 from dataclasses import dataclass, field as dataclass_field
 from datetime import datetime, timezone
@@ -215,6 +216,11 @@ _TOKEN_MARGIN = 60
 # mySigen dropped the session: 401, or 424 with code 1 "user credentials
 # expired", as psi70y's Sig-Smart-Port-Control (MIT) found.
 _SIGNED_OUT = (401, 424)
+# Token answers about the emailed code, as diarmaidlindsay/sigenwatch (MIT)
+# saw them in December 2026.
+_CODE_REQUIRED = ("2001", "11005")
+_CODE_EXPIRED = ("2002", "2003", "2004")
+_CODE_RATE_LIMITED = "2005"
 # After signing in again because the session was dropped, wait this long before
 # doing it once more, then twice as long each time, so that repeated sign-ins
 # can't lock the account. An hour without a drop starts over.
@@ -231,6 +237,29 @@ class MySigenError(Exception):
 
 class MySigenAuthError(MySigenError):
     """The service answered and refused these credentials."""
+
+    def __init__(self, message: str = "", code: str | None = None) -> None:
+        super().__init__(message)
+        # mySigen's own code for the refusal, where it gave one.
+        self.code = code
+
+
+class MySigenCodeRequired(MySigenAuthError):
+    """The password was right; mySigen wants the code it emailed."""
+
+    def __init__(self, challenge_id: str) -> None:
+        super().__init__("mySigen asks for an emailed code")
+        # Part of the sign-in, so not in the message.
+        self.challenge_id = challenge_id
+
+
+class MySigenCodeError(MySigenAuthError):
+    """The emailed code was refused."""
+
+    def __init__(self, message: str, *, expired: bool) -> None:
+        super().__init__(message)
+        # True when only a new sign-in, with a new code, can help.
+        self.expired = expired
 
 
 class _SessionDropped(MySigenAuthError):
@@ -1655,6 +1684,15 @@ def parse_override(data: Any) -> OverrideStatus:
     return OverrideStatus(enabled, mode, ends_at, explicit)
 
 
+def _challenge_id(data: Any) -> str | None:
+    """The id that ties an emailed code to the sign-in that asked for it."""
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("challenge"), dict):
+        data = data["challenge"]
+    return str(data.get("challenge_id") or data.get("challengeId") or "") or None
+
+
 async def _async_request_token(
     session: aiohttp.ClientSession, region: str, form: dict[str, str]
 ) -> dict[str, Any]:
@@ -1678,10 +1716,13 @@ async def _async_request_token(
     except (aiohttp.ClientError, TimeoutError) as err:
         raise MySigenConnectionError(type(err).__name__) from err
 
-    if status == 429:
+    code = str(payload.get("code")) if isinstance(payload, dict) else None
+    if code in _CODE_REQUIRED and (challenge := _challenge_id(payload.get("data"))):
+        raise MySigenCodeRequired(challenge)
+    if status == 429 or code == _CODE_RATE_LIMITED:
         raise MySigenRateLimitError(retry_after)
     if status in (400, 401, 403):
-        raise MySigenAuthError(f"HTTP {status}")
+        raise MySigenAuthError(f"HTTP {status}", code)
     if status != 200 or not isinstance(payload, dict):
         raise MySigenConnectionError(f"HTTP {status}", status)
 
@@ -1693,26 +1734,32 @@ async def _async_request_token(
     # A well-formed answer without a token, for example code 11003
     # "authentication failed". Log the code only, never the body.
     _LOGGER.debug("mySigen token request refused with code %s", payload.get("code"))
-    raise MySigenAuthError(f"code {payload.get('code')}")
+    raise MySigenAuthError(f"code {payload.get('code')}", code)
 
 
-async def async_validate_login(
-    session: aiohttp.ClientSession, region: str, username: str, password: str
-) -> None:
-    """Log in once and discard the result.
+@dataclass
+class SignInGuard:
+    """Refused password sign-ins, kept while Home Assistant runs.
 
-    Raises MySigenAuthError for refused credentials and
-    MySigenConnectionError for everything else that prevents a login.
+    Shared by the setup attempts of one connection, so that a retried setup
+    doesn't start over and send the password again.
     """
-    await _async_request_token(session, region, {
-        "username": username,
-        "password": encrypt_password(password),
-        "grant_type": "password",
-    })
+
+    account: int | None = dataclass_field(default=None, repr=False)
+    refusals: int = 0
+    refused_at: float = float("-inf")
+    refusal: MySigenAuthError | MySigenConnectionError | None = None
+
+    def clear(self) -> None:
+        self.refusals, self.refusal = 0, None
 
 
 class MySigenSession:
-    """One signed-in account. Tokens are kept in memory only."""
+    """One signed-in account.
+
+    `save` is given each new refresh token, so that a restart can sign in
+    without the password. `guard` keeps refused sign-ins between sessions.
+    """
 
     def __init__(
         self,
@@ -1721,6 +1768,8 @@ class MySigenSession:
         username: str,
         password: str,
         write_session: aiohttp.ClientSession | None = None,
+        guard: SignInGuard | None = None,
+        save: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._session = session
         # Changes go through a session built with single_send_trace_config().
@@ -1737,10 +1786,16 @@ class MySigenSession:
         # Sign-ins in a row because the session was dropped, and the last one.
         self._drops = 0
         self._dropped_at = float("-inf")
-        # Password sign-ins in a row that mySigen refused, and the last one.
-        self._refusals = 0
-        self._refused_at = float("-inf")
-        self._refusal: MySigenAuthError | MySigenConnectionError | None = None
+        # True after a sign-in for a drop, until a read works with its token.
+        self._unproven = False
+        self._guard = guard if guard is not None else SignInGuard()
+        account = hash((region, username, password))
+        if self._guard.account != account:
+            # Another account or password: earlier refusals say nothing.
+            self._guard.clear()
+            self._guard.account = account
+        self._save = save
+        self._saved_token: str | None = None
         self._station_id: str | None = None
         # DC chargers mySigen lists for the station, read with the station id.
         self.dc_serials: tuple[str, ...] = ()
@@ -1756,25 +1811,91 @@ class MySigenSession:
         self.device_kinds: dict[str, int] = {}
         self._logged_keys = False
 
-    def _store(self, tokens: dict[str, Any]) -> None:
+    @property
+    def refresh_token(self) -> str | None:
+        """Signs in without the password. As secret as the password."""
+        return self._refresh_token
+
+    @property
+    def usable(self) -> bool:
+        """Signed in, or waiting for the emailed code."""
+        return self._access_token is not None or self.waiting_for_code
+
+    @property
+    def waiting_for_code(self) -> bool:
+        """True from mySigen asking for an emailed code until it's accepted."""
+        return isinstance(self._guard.refusal, MySigenCodeRequired)
+
+    def restore(self, refresh_token: str | None) -> None:
+        """Continue a sign-in saved earlier."""
+        self._refresh_token = self._saved_token = refresh_token
+
+    async def _async_store(
+        self, tokens: dict[str, Any], previous: str | None = None
+    ) -> None:
+        """Use new tokens. `previous` stays when no new refresh token came."""
+        self._guard.clear()
         self._access_token = str(tokens["access_token"])
-        self._refresh_token = str(tokens.get("refresh_token") or "") or None
+        self._refresh_token = str(tokens.get("refresh_token") or "") or previous
         try:
             lifetime = int(tokens.get("expires_in") or 0)
         except (TypeError, ValueError):
             lifetime = 0
         self._expires_at = time.monotonic() + max(0, lifetime - _TOKEN_MARGIN)
+        if self._save and self._refresh_token and self._refresh_token != self._saved_token:
+            self._saved_token = self._refresh_token
+            await self._save(self._refresh_token)
+
+    async def async_sign_in(self) -> None:
+        """Sign in without reading anything."""
+        async with self._sign_in_lock:
+            await self._async_ensure_token()
+
+    async def async_submit_code(self, code: str) -> None:
+        """Finish a sign-in with the code mySigen emailed.
+
+        The fields come from diarmaidlindsay/sigenwatch, where they worked.
+        That project also sends a device id, the same as in its password
+        request. The add-on's password request has none, because another
+        project (psi70y's) saw that form refused, so none is sent here.
+        Not tried with a real code yet.
+        """
+        async with self._sign_in_lock:
+            challenge = self._guard.refusal
+            if not isinstance(challenge, MySigenCodeRequired):
+                raise MySigenCodeError("no sign-in waits for a code", expired=True)
+            try:
+                tokens = await _async_request_token(self._session, self._region, {
+                    "grant_type": "login_mfa",
+                    "challenge_id": challenge.challenge_id,
+                    "verification_code": code,
+                })
+            except MySigenCodeRequired as err:
+                # A new code was sent instead.
+                self._guard.refusal = err
+                raise MySigenCodeError("another code was sent", expired=False) from None
+            except MySigenAuthError as err:
+                expired = err.code in _CODE_EXPIRED
+                if expired:
+                    self._guard.clear()
+                raise MySigenCodeError(str(err), expired=expired) from err
+            await self._async_store(tokens)
 
     async def _async_login(self) -> None:
         """Sign in with the password, with a growing wait after refusals.
 
         Every read comes here while there is no valid token, and repeated
-        refused passwords could lock the account.
+        refused passwords could lock the account. Once mySigen has asked for
+        a code the password isn't sent again: each time emails another code.
         """
-        if self._refusal and time.monotonic() - self._refused_at < read_retry_wait(
-            self._refusals, start=_SIGN_IN_WAIT, longest=_SIGN_IN_WAIT_MAX
+        guard = self._guard
+        if guard.refusal and (
+            self.waiting_for_code
+            or time.monotonic() - guard.refused_at < read_retry_wait(
+                guard.refusals, start=_SIGN_IN_WAIT, longest=_SIGN_IN_WAIT_MAX
+            )
         ):
-            raise self._refusal.with_traceback(None)
+            raise guard.refusal.with_traceback(None)
         try:
             tokens = await _async_request_token(self._session, self._region, {
                 "username": self._username,
@@ -1785,23 +1906,21 @@ class MySigenSession:
             # Without a status mySigen never answered, so it's tried again
             # as soon as the network is back.
             if isinstance(err, MySigenAuthError) or err.status is not None:
-                self._refusals += 1
-                self._refused_at = time.monotonic()
-                self._refusal = err
+                guard.refusals += 1
+                guard.refused_at = time.monotonic()
+                guard.refusal = err
             raise
-        self._refusals, self._refusal = 0, None
-        self._store(tokens)
+        await self._async_store(tokens)
 
     async def _async_ensure_token(self) -> None:
         if self._access_token and time.monotonic() < self._expires_at:
             return
         if self._refresh_token:
             try:
-                self._store(await _async_request_token(self._session, self._region, {
+                tokens = await _async_request_token(self._session, self._region, {
                     "grant_type": "refresh_token",
                     "refresh_token": self._refresh_token,
-                }))
-                return
+                })
             except MySigenAuthError:
                 # The refresh token is spent. Fall back to the password.
                 self._refresh_token = None
@@ -1809,6 +1928,9 @@ class MySigenSession:
                 if err.status not in _SIGNED_OUT:
                     raise
                 self._refresh_token = None
+            else:
+                await self._async_store(tokens, self._refresh_token)
+                return
         await self._async_login()
 
     async def _async_replace_token(self, dropped: str | None) -> bool:
@@ -1831,6 +1953,11 @@ class MySigenSession:
                 return False
             self._drops += 1
             self._dropped_at = now
+            if self._unproven:
+                # No read worked after the last sign-in, so use the password.
+                # Otherwise only some reads are refused: the password would
+                # not help, and it can cost the user an emailed code.
+                self._refresh_token = None
             expires_at, self._expires_at = self._expires_at, 0.0
             try:
                 await self._async_ensure_token()
@@ -1839,6 +1966,7 @@ class MySigenSession:
                 # instead of signing in at once.
                 self._expires_at = expires_at
                 raise
+            self._unproven = True
             return True
 
     async def _async_get_once(
@@ -1883,6 +2011,8 @@ class MySigenSession:
             raise MySigenConnectionError(f"HTTP {status}", status)
         if code not in _SUCCESS_CODES:
             raise MySigenConnectionError(f"code {code}", status)
+        if token == self._access_token:
+            self._unproven = False
         return payload.get("data")
 
     async def _async_get(
@@ -1914,12 +2044,12 @@ class MySigenSession:
                     path, params, headers, token=self._access_token
                 )
             except _SessionDropped as err:
-                # The next sign-in uses the password.
-                self._refresh_token = None
                 if err.status == 401:
                     raise MySigenAuthError(str(err)) from err
                 # 424 has other causes too, so it doesn't mean a wrong password.
                 raise MySigenConnectionError(f"{what}: {err}", err.status) from err
+        except MySigenCodeRequired:
+            raise
         except (MySigenAuthError, MySigenPermissionError) as err:
             raise type(err)(f"{what}: {err}") from err
 

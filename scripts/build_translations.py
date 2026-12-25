@@ -1954,6 +1954,104 @@ for _language, (_name, *_texts) in _UNKNOWN.items():
     )
 
 
+# The code mySigen emails at sign-in. Not checked by native speakers yet.
+KEYS.update({
+    "config.step.code.title": "code_title",
+    "config.step.code.description": "code_desc",
+    "config.step.code.data.code": "code",
+    "config.error.invalid_code": "e_code",
+    "config.error.code_expired": "e_code_expired",
+})
+_EMAILED_CODE: dict[str, tuple[str, str, str, str, str, str]] = {
+    "sv": (
+        "Ange koden från mySigen",
+        "mySigen har mejlat en kod till {username}. Ange den inom några minuter. Om du har fått flera ska du använda den senaste.",
+        "Kod",
+        "mySigen godtog inte koden. Använd koden från det senaste mejlet.",
+        "Koden gäller inte längre. Skicka igen för att få en ny.",
+        "mySigen kan sedan mejla en kod till den adressen.",
+    ),
+    "da": (
+        "Angiv koden fra mySigen",
+        "mySigen har sendt en kode på e-mail til {username}. Angiv den inden for få minutter. Hvis du har fået flere, skal du bruge den seneste.",
+        "Kode",
+        "mySigen accepterede ikke koden. Brug koden fra den seneste e-mail.",
+        "Koden gælder ikke længere. Send igen for at få en ny.",
+        "mySigen kan derefter sende en kode til den adresse på e-mail.",
+    ),
+    "nb": (
+        "Oppgi koden fra mySigen",
+        "mySigen har sendt en kode på e-post til {username}. Oppgi den innen noen minutter. Bruk den nyeste hvis du har fått flere.",
+        "Kode",
+        "mySigen godtok ikke koden. Bruk koden fra den nyeste e-posten.",
+        "Koden er ikke lenger gyldig. Send inn på nytt for å få en ny.",
+        "mySigen kan deretter sende en kode på e-post til den adressen.",
+    ),
+    "de": (
+        "Code von mySigen eingeben",
+        "mySigen hat einen Code per E-Mail an {username} gesendet. Gib ihn innerhalb weniger Minuten ein. Wenn du mehrere erhalten hast, verwende den neuesten.",
+        "Code",
+        "mySigen hat den Code nicht akzeptiert. Verwende den Code aus der neuesten E-Mail.",
+        "Der Code ist nicht mehr gültig. Sende das Formular erneut ab, um einen neuen zu erhalten.",
+        "mySigen sendet danach eventuell einen Code per E-Mail an diese Adresse.",
+    ),
+    "nl": (
+        "Voer de code van mySigen in",
+        "mySigen heeft een code gemaild naar {username}. Voer die binnen enkele minuten in. Gebruik de nieuwste als je er meer hebt ontvangen.",
+        "Code",
+        "mySigen accepteerde de code niet. Gebruik de code uit de nieuwste e-mail.",
+        "De code is niet meer geldig. Verzend opnieuw om een nieuwe te krijgen.",
+        "mySigen kan daarna een code naar dat adres mailen.",
+    ),
+    "fr": (
+        "Saisissez le code de mySigen",
+        "mySigen a envoyé un code par e-mail à {username}. Saisissez-le dans les prochaines minutes. Si vous en avez reçu plusieurs, utilisez le plus récent.",
+        "Code",
+        "mySigen n'a pas accepté le code. Utilisez celui de l'e-mail le plus récent.",
+        "Le code n'est plus valable. Validez à nouveau pour en recevoir un autre.",
+        "mySigen peut ensuite envoyer un code par e-mail à cette adresse.",
+    ),
+    "es": (
+        "Introduce el código de mySigen",
+        "mySigen ha enviado un código por correo a {username}. Introdúcelo en unos minutos. Si has recibido varios, usa el más reciente.",
+        "Código",
+        "mySigen no aceptó el código. Usa el del correo más reciente.",
+        "El código ya no es válido. Envía el formulario de nuevo para recibir otro.",
+        "Después, mySigen puede enviar un código por correo a esa dirección.",
+    ),
+    "it": (
+        "Inserisci il codice di mySigen",
+        "mySigen ha inviato un codice via e-mail a {username}. Inseriscilo entro pochi minuti. Se ne hai ricevuti diversi, usa il più recente.",
+        "Codice",
+        "mySigen non ha accettato il codice. Usa quello dell'e-mail più recente.",
+        "Il codice non è più valido. Invia di nuovo per riceverne un altro.",
+        "mySigen potrebbe poi inviare un codice via e-mail a quell'indirizzo.",
+    ),
+    "fi": (
+        "Anna mySigenin koodi",
+        "mySigen on lähettänyt koodin sähköpostitse osoitteeseen {username}. Anna se muutaman minuutin kuluessa. Jos sait useita, käytä uusinta.",
+        "Koodi",
+        "mySigen ei hyväksynyt koodia. Käytä uusimman sähköpostin koodia.",
+        "Koodi ei ole enää voimassa. Lähetä uudelleen, niin saat uuden.",
+        "mySigen voi sitten lähettää koodin sähköpostitse tähän osoitteeseen.",
+    ),
+    "pl": (
+        "Wpisz kod z mySigen",
+        "mySigen wysłał kod e-mailem na adres {username}. Wpisz go w ciągu kilku minut. Jeśli masz kilka kodów, użyj najnowszego.",
+        "Kod",
+        "mySigen nie zaakceptował kodu. Użyj kodu z najnowszego e-maila.",
+        "Kod nie jest już ważny. Wyślij formularz ponownie, aby otrzymać nowy.",
+        "mySigen może następnie wysłać kod e-mailem na ten adres.",
+    ),
+}
+for _language, (_title, _desc, _code, _refused, _expired, _reauth) in _EMAILED_CODE.items():
+    LANGUAGES[_language].update({
+        "code_title": _title, "code_desc": _desc, "code": _code,
+        "e_code": _refused, "e_code_expired": _expired,
+        "reauth_desc": f"{LANGUAGES[_language]['reauth_desc']} {_reauth}",
+    })
+
+
 def _flatten(node, prefix=""):
     if isinstance(node, dict):
         for key, value in node.items():

@@ -304,13 +304,14 @@ Leave it out if you want another mode after Remote EMS.
 - **Tested on a few plants** in Europe and Australia, all with a Gateway and one with a DC charger. Systems without a Gateway and other regions and models are untested.
 - **One system per account.** If the account starts opening a different system, the connection reloads and checks it against your plant again.
 - **Nine of eleven languages** still need a native speaker's review.
-- **Your password is stored** in Home Assistant so it can sign in again.
+- **Your password and sign-in are stored** in Home Assistant so it can sign in again, also after a restart. Home Assistant backups contain them too, so keep those safe.
 
 ## 🩺 Troubleshooting
 
 | Symptom | What to do |
 | --- | --- |
 | Entities unavailable, Modbus fine | mySigen is unreachable or limiting requests. Wait; Modbus is unaffected. |
+| mySigen asks for an emailed code | Enter it in Home Assistant when you add the connection or are asked to sign in again. The sign-in is then kept, so a restart normally needs no new code. |
 | Repair: *belongs to a different system* | The inverter, sharing or account changed. Reconfigure with an account that has access. |
 | Repair: *not allowed to read* | Share the system with the account with **View and Edit** in the mySigen app. |
 | Repair: *Sigenergy ESS now has the grid voltage and current sensors* | See [Grid voltage and current](#grid-voltage-and-current). |

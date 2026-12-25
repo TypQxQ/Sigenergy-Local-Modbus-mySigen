@@ -15,6 +15,13 @@
           "region": "La région dans laquelle votre compte mySigen a été créé."
         }
       },
+      "code": {
+        "title": "Saisissez le code de mySigen",
+        "description": "mySigen a envoyé un code par e-mail à {username}. Saisissez-le dans les prochaines minutes. Si vous en avez reçu plusieurs, utilisez le plus récent.",
+        "data": {
+          "code": "Code"
+        }
+      },
       "settings": {
         "title": "Paramètres mySigen",
         "description": "Le compte correspond à cette installation. Choisissez la fréquence de lecture de mySigen par Home Assistant et ce qu'il peut piloter. Vous pourrez le modifier plus tard en reconfigurant la connexion.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Se reconnecter à mySigen",
-        "description": "Saisissez le mot de passe actuel de {username}.",
+        "description": "Saisissez le mot de passe actuel de {username}. mySigen peut ensuite envoyer un code par e-mail à cette adresse.",
         "data": {
           "password": "Mot de passe"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen n'a pas accepté cette adresse e-mail et ce mot de passe pour la région choisie.",
+      "invalid_code": "mySigen n'a pas accepté le code. Utilisez celui de l'e-mail le plus récent.",
+      "code_expired": "Le code n'est plus valable. Validez à nouveau pour en recevoir un autre.",
       "cannot_connect": "Impossible de joindre mySigen. Vérifiez la connexion et réessayez.",
       "login_rejected": "mySigen a répondu par une erreur serveur au lieu d'ouvrir la session. Les versions récentes de mySigen n'acceptent peut-être plus cette méthode de connexion.",
       "rate_limited": "mySigen limite actuellement le nombre de requêtes. Patientez quelques minutes et réessayez.",

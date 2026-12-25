@@ -46,6 +46,7 @@
 | 🌪️ | **Storm Watch** | An alert sensor; no plant with Storm Watch has been read yet |
 | ☀️ | **PV string names** | The app's names on the PV string devices; tried on one plant only |
 | 🔁 | **Grid sensors handed to Sigenergy ESS** | New in 0.2.0 Beta 1: a repair notice where Modbus V2.10 has the same readings; removal confirmed on one real plant; Beta 2 adds a choice to keep the sensors |
+| ✉️ | **Emailed sign-in code** | New in 0.2.0 Beta 4: enter the code when mySigen asks for one; no account that gets one has been tried |
 | 🗺️ | **Other systems** | Other regions, models, firmware, and systems without a Gateway |
 | 🗣️ | **Translations** | Nine of the eleven languages need a native speaker |
 

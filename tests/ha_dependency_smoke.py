@@ -333,6 +333,21 @@ async def check_profiles_and_grid_charging(hass):
         assert power.available and power.native_value == shown
 
 
+async def check_saved_sign_in(hass, folder):
+    """Kept in a private file, for one account only, and gone when removed."""
+    sign_in = importlib.import_module(f"{PACKAGE}.sign_in")
+    saved = sign_in.SavedSignIn(hass, "01PLANT")
+    assert await saved.async_load("eu", "a") is None
+    await saved.async_save("eu", "a", "token")
+    path = Path(folder) / ".storage/sigen_mysigen.sign_in.01PLANT"
+    assert path.stat().st_mode & 0o077 == 0
+    again = sign_in.SavedSignIn(hass, "01PLANT")
+    assert await again.async_load("eu", "a") == "token"
+    assert await again.async_load("eu", "b") is None
+    await again.async_remove()
+    assert not path.exists()
+
+
 async def main():
     # Every module must import; a missing dependency shows up here.
     for path in sorted(COMPONENT.glob("*.py")):
@@ -369,6 +384,8 @@ async def main():
         const.CONF_SCAN_INTERVAL, const.CONF_ALLOW_CONTROL, const.CONF_ALLOW_GRID_DISCONNECT,
     }
     assert form_field_names(await flow.async_step_reauth_confirm()) == {"password"}
+    flow._account = ("eu", "ha@example.invalid", "secret")
+    assert form_field_names(await flow.async_step_code()) == {"code"}
     assert form_field_names(await flow.async_step_reconfigure()) == {
         "username", "password", const.CONF_SCAN_INTERVAL, const.CONF_ALLOW_CONTROL,
         const.CONF_ALLOW_GRID_DISCONNECT, const.CONF_ENTITY_NAME_LANGUAGE,
@@ -398,6 +415,7 @@ async def main():
         await check_unknown_reasons(hass)
         await check_solar_priority(hass)
         await check_profiles_and_grid_charging(hass)
+        await check_saved_sign_in(hass, folder)
         await hass.async_stop(force=True)
     print("Add-on imports, forms and action schemas pass on Home Assistant")
 

@@ -15,6 +15,13 @@
           "region": "Regionen der mySigen-kontoen din ble opprettet."
         }
       },
+      "code": {
+        "title": "Oppgi koden fra mySigen",
+        "description": "mySigen har sendt en kode på e-post til {username}. Oppgi den innen noen minutter. Bruk den nyeste hvis du har fått flere.",
+        "data": {
+          "code": "Kode"
+        }
+      },
       "settings": {
         "title": "Innstillinger for mySigen",
         "description": "Kontoen hører til anlegget. Velg hvor ofte Home Assistant leser fra mySigen, og hva den kan styre. Du kan endre dette senere ved å rekonfigurere tilkoblingen.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Logg inn på mySigen igjen",
-        "description": "Oppgi gjeldende passord for {username}.",
+        "description": "Oppgi gjeldende passord for {username}. mySigen kan deretter sende en kode på e-post til den adressen.",
         "data": {
           "password": "Passord"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen godtok ikke e-postadressen og passordet for den valgte regionen.",
+      "invalid_code": "mySigen godtok ikke koden. Bruk koden fra den nyeste e-posten.",
+      "code_expired": "Koden er ikke lenger gyldig. Send inn på nytt for å få en ny.",
       "cannot_connect": "Kunne ikke nå mySigen. Kontroller tilkoblingen og prøv igjen.",
       "login_rejected": "mySigen svarte med en serverfeil i stedet for å logge inn. Nyere versjoner av mySigen godtar kanskje ikke lenger denne innloggingsmetoden.",
       "rate_limited": "mySigen begrenser antall forespørsler akkurat nå. Vent noen minutter og prøv igjen.",

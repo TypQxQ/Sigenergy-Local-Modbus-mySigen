@@ -15,6 +15,13 @@
           "region": "Die Region, in der dein mySigen-Konto erstellt wurde."
         }
       },
+      "code": {
+        "title": "Code von mySigen eingeben",
+        "description": "mySigen hat einen Code per E-Mail an {username} gesendet. Gib ihn innerhalb weniger Minuten ein. Wenn du mehrere erhalten hast, verwende den neuesten.",
+        "data": {
+          "code": "Code"
+        }
+      },
       "settings": {
         "title": "mySigen-Einstellungen",
         "description": "Das Konto gehört zu dieser Anlage. Wähle, wie oft Home Assistant von mySigen liest und was es steuern darf. Du kannst das später ändern, indem du die Verbindung neu konfigurierst.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Erneut bei mySigen anmelden",
-        "description": "Gib das aktuelle Passwort für {username} ein.",
+        "description": "Gib das aktuelle Passwort für {username} ein. mySigen sendet danach eventuell einen Code per E-Mail an diese Adresse.",
         "data": {
           "password": "Passwort"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen hat diese E-Mail-Adresse und dieses Passwort für die gewählte Region nicht akzeptiert.",
+      "invalid_code": "mySigen hat den Code nicht akzeptiert. Verwende den Code aus der neuesten E-Mail.",
+      "code_expired": "Der Code ist nicht mehr gültig. Sende das Formular erneut ab, um einen neuen zu erhalten.",
       "cannot_connect": "mySigen ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
       "login_rejected": "mySigen hat mit einem Serverfehler geantwortet, statt die Anmeldung durchzuführen. Neuere mySigen-Versionen akzeptieren diese Anmeldemethode möglicherweise nicht mehr.",
       "rate_limited": "mySigen begrenzt derzeit die Anzahl der Anfragen. Warte einige Minuten und versuche es erneut.",

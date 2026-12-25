@@ -42,6 +42,7 @@ from .api import (
     MySigenPermissionError,
     MySigenRateLimitError,
     MySigenSession,
+    SignInGuard,
     OverrideStatus,
     SmartLoad,
     SmartLoadState,
@@ -55,6 +56,7 @@ from .api import (
 )
 from .modules import INFO, ModuleReader
 from .pv_names import PvNameStore, async_apply_pv_names, find_pv_string_devices
+from .sign_in import SavedSignIn
 from .const import (
     CONF_ALLOW_CONTROL,
     CONF_ALLOW_GRID_DISCONNECT,
@@ -139,12 +141,20 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             name=f"{DOMAIN}_{entry.entry_id}",
             update_interval=timedelta(seconds=interval),
         )
+        # As it was at setup: Reconfigure changes the entry before the reload.
+        self._account = (entry.data[CONF_REGION], entry.data[CONF_USERNAME])
+        self._saved_sign_in = SavedSignIn(hass, entry.data[CONF_PLANT_ENTRY_ID])
         self.session = MySigenSession(
             async_get_clientsession(hass),
             entry.data[CONF_REGION],
             entry.data[CONF_USERNAME],
             entry.data[CONF_PASSWORD],
             write_session=_write_session(hass),
+            # Kept across setup attempts, like the rate limit below.
+            guard=hass.data.setdefault(DOMAIN, {}).setdefault(
+                f"{entry.entry_id}_sign_in", SignInGuard()
+            ),
+            save=self._async_save_sign_in,
         )
         self.last_success: datetime | None = None
         # Entity names in the plant's chosen language; None for Automatic.
@@ -687,6 +697,13 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.last_success = dt_util.utcnow()
         self._published += 1
         self.async_set_updated_data(MySigenData(status, gateway))
+
+    async def async_restore_sign_in(self) -> None:
+        """Use the sign-in saved before the restart, if there is one."""
+        self.session.restore(await self._saved_sign_in.async_load(*self._account))
+
+    async def _async_save_sign_in(self, refresh_token: str) -> None:
+        await self._saved_sign_in.async_save(*self._account, refresh_token)
 
     @property
     def rate_limit_wait(self) -> float:

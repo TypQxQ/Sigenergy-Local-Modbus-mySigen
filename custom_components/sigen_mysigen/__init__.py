@@ -58,6 +58,7 @@ from .grid_sensors import issue_id as grid_sensors_issue_id
 from .link import STATION_MISMATCH, async_link_problem
 from .modules import INFO, ModuleReader, module_identifier
 from .pv_names import PvNameStore, async_restore_pv_names
+from .sign_in import SavedSignIn
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -161,6 +162,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # kept across setup attempts, so a retry lands here until it is over.
     if wait := coordinator.rate_limit_wait:
         raise ConfigEntryNotReady(f"Waiting {wait:.0f} s after a mySigen rate limit")
+
+    await coordinator.async_restore_sign_in()
 
     # Refuse an account whose station does not contain this plant's inverter.
     # When the comparison cannot be made, keep running and say so.
@@ -384,7 +387,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     The battery module devices belong to the Modbus plant's entry, so Home
     Assistant does not remove them with this one.
     """
-    hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+    for key in (entry.entry_id, f"{entry.entry_id}_sign_in"):
+        hass.data.get(DOMAIN, {}).pop(key, None)
+    await SavedSignIn(hass, entry.data[CONF_PLANT_ENTRY_ID]).async_remove()
     registry = dr.async_get(hass)
     # Iterate the devices; using them as a mapping is deprecated and stops
     # working in Home Assistant 2027.9.

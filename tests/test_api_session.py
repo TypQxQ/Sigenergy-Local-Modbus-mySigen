@@ -165,6 +165,24 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
                 await client.async_override_status()
         self.assertTrue((await client.async_override_status()).enabled)
 
+    async def test_one_read_always_refused_never_needs_the_password(self):
+        # With the password mySigen may email a code, so other reads that
+        # work must keep the refresh token in use.
+        ok = _Reply(200, {"code": 0, "data": {"enable": False}})
+        http, client = self._client(STATION)
+        clock = [1000.0]
+        with patch.object(api.time, "monotonic", lambda: clock[0]):
+            await client.async_station_id()
+            for _ in range(120):
+                http.gets = [EXPIRED, EXPIRED]
+                with self.assertRaises(api.MySigenConnectionError):
+                    await client.async_gateway()
+                http.gets = [ok]
+                await client.async_override_status()
+                clock[0] += 60
+        self.assertEqual(http.posts.count("password"), 1)
+        self.assertGreater(len(http.posts), 5)
+
     async def test_one_read_always_refused_leaves_the_others_alone(self):
         ok = _Reply(200, {"code": 0, "data": {"enable": False}})
         http, client = self._client(STATION, EXPIRED, EXPIRED, ok, EXPIRED, ok)
@@ -232,6 +250,104 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
             http, client = self._client(STATION, reply)
             with self.assertRaises(api.MySigenConnectionError):
                 await client.async_override_status()
+
+
+def _challenge(number):
+    return _Reply(200, {"code": 2001, "msg": "mfa required", "data": {
+        "challenge_id": f"secret-{number}", "masked_target": "u***@example.invalid"}})
+
+
+class TestEmailedCode(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        patcher = patch.object(api, "encrypt_password", return_value="ENC")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.saved = []
+
+    def _client(self, tokens, gets=(), **kwargs):
+        class Http(_Session):
+            def post(self, url, **kwargs):
+                self.forms.append(kwargs["data"])
+                return super().post(url, **kwargs)
+
+        async def save(token):
+            self.saved.append(token)
+
+        http = Http(gets)
+        http.forms, http.tokens = [], list(tokens)
+        return http, api.MySigenSession(http, "eu", "u", "p", save=save, **kwargs)
+
+    async def test_the_password_is_sent_once_and_the_code_signs_in(self):
+        http, client = self._client([_challenge(1), TOKEN], [STATION])
+        clock = [1000.0]
+        with patch.object(api.time, "monotonic", lambda: clock[0]):
+            for _ in range(5):
+                # Every password would email another code, so only one is sent.
+                with self.assertRaises(api.MySigenCodeRequired) as caught:
+                    await client.async_station_id()
+                clock[0] += 7200
+        self.assertEqual(http.posts, ["password"])
+        self.assertNotIn("secret", str(caught.exception))
+        self.assertTrue(client.waiting_for_code)
+        await client.async_submit_code("123456")
+        self.assertEqual(http.forms[1], {
+            "grant_type": "login_mfa", "challenge_id": "secret-1", "verification_code": "123456"})
+        self.assertFalse(client.waiting_for_code)
+        self.assertEqual(await client.async_station_id(), "42")
+        self.assertEqual(self.saved, ["r"])
+
+    async def test_a_new_session_after_a_failed_setup_asks_for_no_second_code(self):
+        guard = api.SignInGuard()
+        http, client = self._client([_challenge(1)], guard=guard)
+        with self.assertRaises(api.MySigenCodeRequired):
+            await client.async_sign_in()
+        http, client = self._client([], guard=guard)
+        with self.assertRaises(api.MySigenCodeRequired):
+            await client.async_sign_in()
+        self.assertEqual(http.posts, [])
+        # Signed in through the form meanwhile: the saved sign-in is used.
+        client.restore("saved")
+        await client.async_sign_in()
+        self.assertEqual(http.posts, ["refresh_token"])
+        self.assertIsNone(guard.refusal)
+        # Refusals of another password say nothing about this one.
+        guard.refusal = api.MySigenAuthError("x")
+        api.MySigenSession(http, "eu", "u", "changed", guard=guard)
+        self.assertIsNone(guard.refusal)
+
+    async def test_wrong_and_expired_codes(self):
+        wrong, expired = (_Reply(200, {"code": code, "data": None}) for code in (2010, 2004))
+        http, client = self._client([_challenge(1), wrong, _Reply(429, None), _Reply(500, None),
+                                     expired])
+        with self.assertRaises(api.MySigenCodeRequired):
+            await client.async_sign_in()
+        with self.assertRaises(api.MySigenCodeError) as caught:
+            await client.async_submit_code("1")
+        self.assertFalse(caught.exception.expired)
+        for error in (api.MySigenRateLimitError, api.MySigenConnectionError):
+            with self.assertRaises(error):
+                await client.async_submit_code("2")
+            self.assertTrue(client.waiting_for_code)
+        with self.assertRaises(api.MySigenCodeError) as caught:
+            await client.async_submit_code("3")
+        self.assertTrue(caught.exception.expired)
+        # Only now may the password be sent again.
+        self.assertFalse(client.usable)
+        await client.async_sign_in()
+        self.assertEqual(http.posts[-1], "password")
+
+    async def test_a_saved_sign_in_needs_no_password(self):
+        fresh = _Reply(200, {"data": {"access_token": "b", "refresh_token": "r2", "expires_in": 3600}})
+        kept = _Reply(200, {"data": {"access_token": "c", "expires_in": 3600}})
+        http, client = self._client([fresh, kept], [STATION])
+        client.restore("r1")
+        await client.async_station_id()
+        self.assertEqual(http.forms, [{"grant_type": "refresh_token", "refresh_token": "r1"}])
+        self.assertEqual(self.saved, ["r2"])
+        # An answer without a new refresh token keeps the one in use.
+        client._expires_at = 0.0
+        await client.async_sign_in()
+        self.assertEqual((client.refresh_token, self.saved), ("r2", ["r2"]))
 
 
 if __name__ == "__main__":

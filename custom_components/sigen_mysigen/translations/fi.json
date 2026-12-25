@@ -15,6 +15,13 @@
           "region": "Alue, jolla mySigen-tilisi on luotu."
         }
       },
+      "code": {
+        "title": "Anna mySigenin koodi",
+        "description": "mySigen on lähettänyt koodin sähköpostitse osoitteeseen {username}. Anna se muutaman minuutin kuluessa. Jos sait useita, käytä uusinta.",
+        "data": {
+          "code": "Koodi"
+        }
+      },
       "settings": {
         "title": "mySigen-asetukset",
         "description": "Tili kuuluu tähän laitteistoon. Valitse, kuinka usein Home Assistant lukee mySigenistä ja mitä se saa ohjata. Voit muuttaa tätä myöhemmin määrittämällä yhteyden uudelleen.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Kirjaudu mySigeniin uudelleen",
-        "description": "Anna käyttäjän {username} nykyinen salasana.",
+        "description": "Anna käyttäjän {username} nykyinen salasana. mySigen voi sitten lähettää koodin sähköpostitse tähän osoitteeseen.",
         "data": {
           "password": "Salasana"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen ei hyväksynyt tätä sähköpostiosoitetta ja salasanaa valitulla alueella.",
+      "invalid_code": "mySigen ei hyväksynyt koodia. Käytä uusimman sähköpostin koodia.",
+      "code_expired": "Koodi ei ole enää voimassa. Lähetä uudelleen, niin saat uuden.",
       "cannot_connect": "mySigeniin ei saatu yhteyttä. Tarkista yhteys ja yritä uudelleen.",
       "login_rejected": "mySigen vastasi palvelinvirheellä kirjautumisen sijaan. Uudemmat mySigen-versiot eivät ehkä enää hyväksy tätä kirjautumistapaa.",
       "rate_limited": "mySigen rajoittaa pyyntöjä juuri nyt. Odota muutama minuutti ja yritä uudelleen.",
