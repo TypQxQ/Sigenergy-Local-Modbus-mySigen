@@ -460,7 +460,7 @@
         "step": {
           "confirm": {
             "title": "Poistetaanko päällekkäiset verkkoanturit?",
-            "description": "Sigenergy ESS lukee kunkin vaiheen verkkojännitteen ja verkkovirran paikallisesti Modbusin kautta, joten nämä kuusi mySigen-anturia ovat päällekkäisiä:\n\n{sensors}\n\n1. Ota haluamasi Sigenergy ESS -anturit käyttöön. Ne ovat aluksi pois käytöstä.\n2. Käytä niitä kojelaudoissa ja automaatioissa. Historiaa ei siirretä.\n3. Lähetä sen jälkeen tämä, niin kuusi mySigen-anturia poistetaan.\n\nMitään ei poisteta ennen lähettämistä."
+            "description": "Versiosta 2.1.0 alkaen Sigenergy ESS lukee kunkin vaiheen verkkojännitteen ja verkkovirran paikallisesti Modbusin kautta, joten nämä kuusi mySigen-anturia ovat päällekkäisiä:\n\n{sensors}\n\n1. Ota haluamasi Sigenergy ESS -anturit käyttöön. Ne ovat aluksi pois käytöstä.\n2. Käytä niitä kojelaudoissa ja automaatioissa. Historiaa ei siirretä.\n3. Lähetä sen jälkeen tämä, niin kuusi mySigen-anturia poistetaan.\n\nMitään ei poisteta ennen lähettämistä."
           }
         }
       }

@@ -460,7 +460,7 @@
         "step": {
           "confirm": {
             "title": "¿Eliminar los sensores de red duplicados?",
-            "description": "Sigenergy ESS lee la tensión y la corriente de red de cada fase localmente por Modbus, así que estos seis sensores de mySigen están duplicados:\n\n{sensors}\n\n1. Activa los sensores de Sigenergy ESS que quieras. Al principio están desactivados.\n2. Úsalos en tus paneles y automatizaciones. El historial no se traslada.\n3. Después envía esto para eliminar los seis sensores de mySigen.\n\nNo se elimina nada hasta que lo envíes."
+            "description": "Desde la versión 2.1.0, Sigenergy ESS lee la tensión y la corriente de red de cada fase localmente por Modbus, así que estos seis sensores de mySigen están duplicados:\n\n{sensors}\n\n1. Activa los sensores de Sigenergy ESS que quieras. Al principio están desactivados.\n2. Úsalos en tus paneles y automatizaciones. El historial no se traslada.\n3. Después envía esto para eliminar los seis sensores de mySigen.\n\nNo se elimina nada hasta que lo envíes."
           }
         }
       }

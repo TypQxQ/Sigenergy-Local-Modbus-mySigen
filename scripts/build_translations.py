@@ -1657,7 +1657,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "sv": (
         "Sigenergy ESS har nu sensorerna för nätspänning och nätström för {name}",
         "Ta bort de dubbla nätsensorerna?",
-        "Sigenergy ESS läser nätspänning och nätström per fas lokalt via Modbus, så dessa sex mySigen-sensorer är dubbletter:",
+        "Från version 2.1.0 läser Sigenergy ESS nätspänning och nätström per fas lokalt via Modbus, så dessa sex mySigen-sensorer är dubbletter:",
         "Aktivera de Sigenergy ESS-sensorer du vill ha. De är inaktiverade från början.",
         "Använd dem i dina paneler och automationer i stället. Historiken flyttas inte.",
         "Skicka sedan det här för att ta bort de sex mySigen-sensorerna.",
@@ -1666,7 +1666,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "da": (
         "Sigenergy ESS har nu sensorerne for netspænding og netstrøm for {name}",
         "Fjern de dobbelte netsensorer?",
-        "Sigenergy ESS læser netspænding og netstrøm pr. fase lokalt via Modbus, så disse seks mySigen-sensorer er dubletter:",
+        "Fra version 2.1.0 læser Sigenergy ESS netspænding og netstrøm pr. fase lokalt via Modbus, så disse seks mySigen-sensorer er dubletter:",
         "Aktivér de Sigenergy ESS-sensorer, du vil have. De er deaktiveret fra starten.",
         "Brug dem i dine dashboards og automatiseringer i stedet. Historikken flyttes ikke.",
         "Indsend derefter dette for at fjerne de seks mySigen-sensorer.",
@@ -1675,7 +1675,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "nb": (
         "Sigenergy ESS har nå sensorene for nettspenning og nettstrøm for {name}",
         "Fjerne de doble nettsensorene?",
-        "Sigenergy ESS leser nettspenning og nettstrøm per fase lokalt via Modbus, så disse seks mySigen-sensorene er duplikater:",
+        "Fra versjon 2.1.0 leser Sigenergy ESS nettspenning og nettstrøm per fase lokalt via Modbus, så disse seks mySigen-sensorene er duplikater:",
         "Aktiver de Sigenergy ESS-sensorene du vil ha. De er deaktivert fra starten.",
         "Bruk dem i dashbord og automasjoner i stedet. Historikken flyttes ikke.",
         "Send deretter inn dette for å fjerne de seks mySigen-sensorene.",
@@ -1684,7 +1684,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "de": (
         "Sigenergy ESS hat jetzt die Sensoren für Netzspannung und Netzstrom von {name}",
         "Die doppelten Netzsensoren entfernen?",
-        "Sigenergy ESS liest Netzspannung und Netzstrom jeder Phase lokal über Modbus, daher sind diese sechs mySigen-Sensoren doppelt:",
+        "Ab Version 2.1.0 liest Sigenergy ESS Netzspannung und Netzstrom jeder Phase lokal über Modbus, daher sind diese sechs mySigen-Sensoren doppelt:",
         "Aktiviere die gewünschten Sensoren von Sigenergy ESS. Sie sind anfangs deaktiviert.",
         "Verwende sie stattdessen in deinen Dashboards und Automationen. Der Verlauf wird nicht übernommen.",
         "Sende dies danach ab, um die sechs mySigen-Sensoren zu entfernen.",
@@ -1693,7 +1693,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "nl": (
         "Sigenergy ESS heeft nu de sensoren voor netspanning en netstroom van {name}",
         "De dubbele netsensoren verwijderen?",
-        "Sigenergy ESS leest netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:",
+        "Vanaf versie 2.1.0 leest Sigenergy ESS netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:",
         "Schakel de gewenste sensoren van Sigenergy ESS in. Ze zijn eerst uitgeschakeld.",
         "Gebruik die in je dashboards en automatiseringen. De geschiedenis wordt niet overgezet.",
         "Verzend dit daarna om de zes mySigen-sensoren te verwijderen.",
@@ -1702,7 +1702,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "fr": (
         "Sigenergy ESS dispose maintenant des capteurs de tension et de courant du réseau de {name}",
         "Supprimer les capteurs réseau en double ?",
-        "Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :",
+        "À partir de la version 2.1.0, Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :",
         "Activez les capteurs Sigenergy ESS souhaités. Ils sont désactivés au départ.",
         "Utilisez-les à la place dans vos tableaux de bord et automatisations. L'historique n'est pas repris.",
         "Validez ensuite pour supprimer les six capteurs mySigen.",
@@ -1711,7 +1711,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "es": (
         "Sigenergy ESS ya tiene los sensores de tensión y corriente de red de {name}",
         "¿Eliminar los sensores de red duplicados?",
-        "Sigenergy ESS lee la tensión y la corriente de red de cada fase localmente por Modbus, así que estos seis sensores de mySigen están duplicados:",
+        "Desde la versión 2.1.0, Sigenergy ESS lee la tensión y la corriente de red de cada fase localmente por Modbus, así que estos seis sensores de mySigen están duplicados:",
         "Activa los sensores de Sigenergy ESS que quieras. Al principio están desactivados.",
         "Úsalos en tus paneles y automatizaciones. El historial no se traslada.",
         "Después envía esto para eliminar los seis sensores de mySigen.",
@@ -1720,7 +1720,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "it": (
         "Sigenergy ESS ha ora i sensori di tensione e corrente di rete di {name}",
         "Rimuovere i sensori di rete duplicati?",
-        "Sigenergy ESS legge tensione e corrente di rete di ogni fase localmente via Modbus, quindi questi sei sensori mySigen sono duplicati:",
+        "Dalla versione 2.1.0 Sigenergy ESS legge tensione e corrente di rete di ogni fase localmente via Modbus, quindi questi sei sensori mySigen sono duplicati:",
         "Abilita i sensori Sigenergy ESS che vuoi. All'inizio sono disabilitati.",
         "Usali nelle plance e nelle automazioni. Lo storico non viene trasferito.",
         "Poi invia per rimuovere i sei sensori mySigen.",
@@ -1729,7 +1729,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "fi": (
         "Sigenergy ESS sisältää nyt kohteen {name} verkkojännitteen ja verkkovirran anturit",
         "Poistetaanko päällekkäiset verkkoanturit?",
-        "Sigenergy ESS lukee kunkin vaiheen verkkojännitteen ja verkkovirran paikallisesti Modbusin kautta, joten nämä kuusi mySigen-anturia ovat päällekkäisiä:",
+        "Versiosta 2.1.0 alkaen Sigenergy ESS lukee kunkin vaiheen verkkojännitteen ja verkkovirran paikallisesti Modbusin kautta, joten nämä kuusi mySigen-anturia ovat päällekkäisiä:",
         "Ota haluamasi Sigenergy ESS -anturit käyttöön. Ne ovat aluksi pois käytöstä.",
         "Käytä niitä kojelaudoissa ja automaatioissa. Historiaa ei siirretä.",
         "Lähetä sen jälkeen tämä, niin kuusi mySigen-anturia poistetaan.",
@@ -1738,7 +1738,7 @@ _GRID_NOTICE: dict[str, tuple[str, ...]] = {
     "pl": (
         "Sigenergy ESS ma teraz czujniki napięcia i prądu sieci dla {name}",
         "Usunąć zduplikowane czujniki sieci?",
-        "Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:",
+        "Od wersji 2.1.0 Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:",
         "Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.",
         "Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.",
         "Następnie zatwierdź, aby usunąć sześć czujników mySigen.",

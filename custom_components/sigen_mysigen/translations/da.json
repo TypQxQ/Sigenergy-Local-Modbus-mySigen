@@ -460,7 +460,7 @@
         "step": {
           "confirm": {
             "title": "Fjern de dobbelte netsensorer?",
-            "description": "Sigenergy ESS læser netspænding og netstrøm pr. fase lokalt via Modbus, så disse seks mySigen-sensorer er dubletter:\n\n{sensors}\n\n1. Aktivér de Sigenergy ESS-sensorer, du vil have. De er deaktiveret fra starten.\n2. Brug dem i dine dashboards og automatiseringer i stedet. Historikken flyttes ikke.\n3. Indsend derefter dette for at fjerne de seks mySigen-sensorer.\n\nIntet fjernes, før du indsender."
+            "description": "Fra version 2.1.0 læser Sigenergy ESS netspænding og netstrøm pr. fase lokalt via Modbus, så disse seks mySigen-sensorer er dubletter:\n\n{sensors}\n\n1. Aktivér de Sigenergy ESS-sensorer, du vil have. De er deaktiveret fra starten.\n2. Brug dem i dine dashboards og automatiseringer i stedet. Historikken flyttes ikke.\n3. Indsend derefter dette for at fjerne de seks mySigen-sensorer.\n\nIntet fjernes, før du indsender."
           }
         }
       }

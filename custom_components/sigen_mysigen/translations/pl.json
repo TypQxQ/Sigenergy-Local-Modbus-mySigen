@@ -460,7 +460,7 @@
         "step": {
           "confirm": {
             "title": "Usunąć zduplikowane czujniki sieci?",
-            "description": "Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:\n\n{sensors}\n\n1. Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.\n2. Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.\n3. Następnie zatwierdź, aby usunąć sześć czujników mySigen.\n\nNic nie zostanie usunięte, dopóki nie zatwierdzisz."
+            "description": "Od wersji 2.1.0 Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:\n\n{sensors}\n\n1. Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.\n2. Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.\n3. Następnie zatwierdź, aby usunąć sześć czujników mySigen.\n\nNic nie zostanie usunięte, dopóki nie zatwierdzisz."
           }
         }
       }
