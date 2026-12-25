@@ -9,6 +9,7 @@ Never log request bodies, response bodies, credentials or tokens.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import copy
 from dataclasses import dataclass, field as dataclass_field
@@ -211,6 +212,15 @@ _CLIENT_AUTH = "Basic " + base64.b64encode(
 _PASSWORD_KEY = b"sigensigensigenp"
 _REQUEST_TIMEOUT = 20
 _TOKEN_MARGIN = 60
+# mySigen dropped the session: 401, or 424 with code 1 "user credentials
+# expired", as psi70y's Sig-Smart-Port-Control (MIT) found.
+_SIGNED_OUT = (401, 424)
+# After signing in again because the session was dropped, wait this long before
+# doing it once more, then twice as long each time, so that repeated sign-ins
+# can't lock the account. An hour without a drop starts over.
+_SIGN_IN_WAIT = 60.0
+_SIGN_IN_WAIT_MAX = 600.0
+_SIGN_IN_CALM = 3600.0
 _SUCCESS_CODES = (0, "0", None)
 _RATE_LIMIT_CODES = (429, "429")
 
@@ -221,6 +231,14 @@ class MySigenError(Exception):
 
 class MySigenAuthError(MySigenError):
     """The service answered and refused these credentials."""
+
+
+class _SessionDropped(MySigenAuthError):
+    """mySigen answered a request as signed out."""
+
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class MySigenPermissionError(MySigenError):
@@ -1714,6 +1732,11 @@ class MySigenSession:
         self._access_token: str | None = None
         self._refresh_token: str | None = None
         self._expires_at = 0.0
+        # One sign-in at a time, so requests that fail together share it.
+        self._sign_in_lock = asyncio.Lock()
+        # Sign-ins in a row because the session was dropped, and the last one.
+        self._drops = 0
+        self._dropped_at = float("-inf")
         self._station_id: str | None = None
         # DC chargers mySigen lists for the station, read with the station id.
         self.dc_serials: tuple[str, ...] = ()
@@ -1758,13 +1781,49 @@ class MySigenSession:
             except MySigenAuthError:
                 # The refresh token is spent. Fall back to the password.
                 self._refresh_token = None
+            except MySigenConnectionError as err:
+                if err.status not in _SIGNED_OUT:
+                    raise
+                self._refresh_token = None
         await self._async_login()
+
+    async def _async_replace_token(self, dropped: str | None) -> bool:
+        """Sign in again after `dropped` was refused; False while waiting.
+
+        The token stays in place while waiting: one read that is always
+        answered this way must not stop the others.
+        """
+        async with self._sign_in_lock:
+            if self._access_token != dropped:
+                # Another request has already signed in again.
+                return True
+            now = time.monotonic()
+            quiet = now - self._dropped_at
+            if self._drops and quiet >= _SIGN_IN_CALM:
+                self._drops = 0
+            if self._drops and quiet < read_retry_wait(
+                self._drops, start=_SIGN_IN_WAIT, longest=_SIGN_IN_WAIT_MAX
+            ):
+                return False
+            self._drops += 1
+            self._dropped_at = now
+            expires_at, self._expires_at = self._expires_at, 0.0
+            try:
+                await self._async_ensure_token()
+            except MySigenError:
+                # Keep the refused token, so the next read waits as well
+                # instead of signing in at once.
+                self._expires_at = expires_at
+                raise
+            return True
 
     async def _async_get_once(
         self,
         path: str,
         params: dict[str, str] | None,
         headers: dict[str, str] | None = None,
+        *,
+        token: str | None,
     ) -> Any:
         try:
             async with self._session.request(
@@ -1773,7 +1832,7 @@ class MySigenSession:
                 params=params,
                 headers={
                     **(headers or {}),
-                    "Authorization": f"Bearer {self._access_token}",
+                    "Authorization": f"Bearer {token}",
                     "Content-Type": "application/json",
                 },
                 timeout=aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT),
@@ -1791,8 +1850,9 @@ class MySigenSession:
         if status == 429 or code in _RATE_LIMIT_CODES:
             raise MySigenRateLimitError(retry_after)
         detail = f"HTTP {status}, code {code}"
-        if status == 401 or code in (401, "401"):
-            raise MySigenAuthError(detail)
+        for signed_out in _SIGNED_OUT:
+            if status == signed_out or code in (signed_out, str(signed_out)):
+                raise _SessionDropped(detail, signed_out)
         if status == 403 or code in (403, "403"):
             raise MySigenPermissionError(detail)
         if status >= 400 or not isinstance(payload, dict):
@@ -1814,13 +1874,28 @@ class MySigenSession:
         the account was refused.
         """
         try:
-            await self._async_ensure_token()
-            try:
-                return await self._async_get_once(path, params, headers)
-            except MySigenAuthError:
-                self._access_token = None
+            async with self._sign_in_lock:
                 await self._async_ensure_token()
-                return await self._async_get_once(path, params, headers)
+                token = self._access_token
+            try:
+                return await self._async_get_once(path, params, headers, token=token)
+            except _SessionDropped as err:
+                if not await self._async_replace_token(token):
+                    raise MySigenConnectionError(
+                        f"{what}: signed out by mySigen ({err}); waiting before "
+                        "signing in again", err.status,
+                    ) from err
+            try:
+                return await self._async_get_once(
+                    path, params, headers, token=self._access_token
+                )
+            except _SessionDropped as err:
+                # The next sign-in uses the password.
+                self._refresh_token = None
+                if err.status == 401:
+                    raise MySigenAuthError(str(err)) from err
+                # 424 has other causes too, so it doesn't mean a wrong password.
+                raise MySigenConnectionError(f"{what}: {err}", err.status) from err
         except (MySigenAuthError, MySigenPermissionError) as err:
             raise type(err)(f"{what}: {err}") from err
 
@@ -2050,7 +2125,8 @@ class MySigenSession:
         if self._write_session is None or self._write_session.closed:
             raise MySigenRejectedError(f"{what}: not sent, no single-send connection")
         try:
-            await self._async_ensure_token()
+            async with self._sign_in_lock:
+                await self._async_ensure_token()
         except MySigenConnectionError as err:
             raise MySigenRejectedError(f"{what}: not sent, {err}") from err
         try:
@@ -2085,7 +2161,8 @@ class MySigenSession:
         if status == 429 or code in _RATE_LIMIT_CODES:
             raise MySigenRateLimitError(retry_after)
         detail = f"{what}: HTTP {status}, code {code}"
-        if status == 401 or code in (401, "401"):
+        if status in _SIGNED_OUT or code in (401, "401", 424, "424"):
+            # Not applied. The next read signs in again.
             raise MySigenAuthError(detail)
         if status == 403 or code in (403, "403"):
             raise MySigenPermissionError(detail)

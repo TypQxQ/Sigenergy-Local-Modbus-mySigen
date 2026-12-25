@@ -1,6 +1,7 @@
 """Signed-in reads against a fake HTTP session (no network, no HA)."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
@@ -15,16 +16,19 @@ class _Reply(_Response):
 
 
 TOKEN = _Reply(200, {"data": {"access_token": "a", "refresh_token": "r", "expires_in": 3600}})
+# As psi70y's project saw it: "user credentials expired".
+EXPIRED = _Reply(424, {"code": 1, "msg": "expired"})
 STATION = _Reply(200, {"code": 0, "data": {"stationId": 42}})
 
 
 class _Session:
     def __init__(self, gets):
         self.gets, self.posts, self.urls = list(gets), [], []
+        self.tokens = []
 
     def post(self, url, **kwargs):
         self.posts.append(kwargs["data"]["grant_type"])
-        return TOKEN
+        return self.tokens.pop(0) if self.tokens else TOKEN
 
     def request(self, method, url, **kwargs):
         self.urls.append(url)
@@ -75,6 +79,93 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         http, client = self._client(STATION, _Reply(401, {}), ok)
         self.assertFalse((await client.async_override_status()).enabled)
         self.assertEqual(http.posts, ["password", "refresh_token"])
+
+    async def test_expired_session_answered_with_424_signs_in_again(self):
+        ok = _Reply(200, {"code": 0, "data": {"enable": False}})
+        http, client = self._client(STATION, EXPIRED, ok, ok)
+        self.assertFalse((await client.async_override_status()).enabled)
+        self.assertEqual(http.posts, ["password", "refresh_token"])
+        await client.async_override_status()
+        self.assertEqual(len(http.posts), 2)
+
+    async def test_spent_refresh_token_falls_back_to_the_password(self):
+        ok = _Reply(200, {"code": 0, "data": {"enable": False}})
+        for status in (400, 401, 424):
+            http, client = self._client(STATION, EXPIRED, ok)
+            http.tokens = [TOKEN, _Reply(status, {"code": 1})]
+            await client.async_override_status()
+            self.assertEqual(http.posts, ["password", "refresh_token", "password"])
+
+    async def test_repeated_424_waits_longer_between_sign_ins(self):
+        http, client = self._client(STATION, *[EXPIRED] * 400)
+        clock = [1000.0]
+        signed_in = []
+        with patch.object(api.time, "monotonic", lambda: clock[0]):
+            await client.async_station_id()
+            # A read every 30 s for half an hour, always refused.
+            for _ in range(60):
+                before = len(http.posts)
+                # Never an auth error: that would ask the user for the password.
+                with self.assertRaises(api.MySigenConnectionError):
+                    await client.async_override_status()
+                if len(http.posts) > before:
+                    signed_in.append(clock[0] - 1000)
+                clock[0] += 30
+            self.assertEqual(signed_in, [0, 60, 180, 420, 900, 1500])
+            # The refresh token did not help the first time.
+            self.assertEqual(http.posts[1:3], ["refresh_token", "password"])
+            # After a calm hour a drop is handled at once again. The token
+            # has run out by then, which is one ordinary sign-in more.
+            clock[0] += 3600
+            before = len(http.posts)
+            http.gets = [EXPIRED, _Reply(200, {"code": 0, "data": {"enable": True}})]
+            self.assertTrue((await client.async_override_status()).enabled)
+            self.assertEqual(len(http.posts), before + 2)
+
+    async def test_a_sign_in_that_fails_after_a_drop_waits_too(self):
+        http, client = self._client(STATION, *[EXPIRED] * 5)
+        await client.async_station_id()
+        http.tokens = [_Reply(424, {"code": 1}), _Reply(500, None)]
+        for _ in range(3):
+            with self.assertRaises(api.MySigenConnectionError):
+                await client.async_override_status()
+        self.assertEqual(http.posts, ["password", "refresh_token", "password"])
+
+    async def test_one_read_always_refused_leaves_the_others_alone(self):
+        ok = _Reply(200, {"code": 0, "data": {"enable": False}})
+        http, client = self._client(STATION, EXPIRED, EXPIRED, ok, EXPIRED, ok)
+        for refused in (True, False, True, False):
+            if refused:
+                with self.assertRaises(api.MySigenConnectionError):
+                    await client.async_gateway()
+            else:
+                await client.async_override_status()
+        self.assertEqual(http.posts, ["password", "refresh_token"])
+
+    async def test_reads_refused_together_share_one_sign_in(self):
+        class Http(_Session):
+            def post(self, url, **kwargs):
+                super().post(url, **kwargs)
+                return _Reply(200, {"data": {
+                    "access_token": f"t{len(self.posts)}", "refresh_token": "r", "expires_in": 3600}})
+
+            def request(self, method, url, **kwargs):
+                if url.endswith("station/home"):
+                    return STATION
+                fresh = kwargs["headers"]["Authorization"] == "Bearer t2"
+                return Slow(200, {"code": 0, "data": {"enable": False}}) if fresh else Slow(
+                    424, {"code": 1})
+
+        class Slow(_Reply):
+            async def __aenter__(self):
+                await asyncio.sleep(0)
+                return self
+
+        http = Http([])
+        client = api.MySigenSession(http, "eu", "u@example.invalid", "p")
+        await client.async_station_id()
+        await asyncio.gather(*(client.async_override_status() for _ in range(3)))
+        self.assertEqual(len(http.posts), 2)
 
     async def test_second_refusal_is_an_auth_error(self):
         http, client = self._client(_Reply(200, {"code": 401}), _Reply(401, {}))
