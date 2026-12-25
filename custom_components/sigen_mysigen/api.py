@@ -1060,8 +1060,10 @@ class AcOutput:
         return list(AC_PHASES if self.auto_switch is not None else AC_PHASES[:2])
 
     @property
-    def charging(self) -> bool:
-        return _int_or_none(self.raw.get("runStatus")) == _AC_CHARGING
+    def charging(self) -> bool | None:
+        """Whether a car is charging; None when the charger doesn't say."""
+        status = _int_or_none(self.raw.get("runStatus"))
+        return None if status is None else status == _AC_CHARGING
 
     @property
     def meter_phase_known(self) -> bool:
@@ -1247,11 +1249,13 @@ def parse_day_prices(data: Any, day: date) -> DayPrices | None:
             start = datetime.fromisoformat(str(row.get("localTime")))
         except ValueError:
             continue
-        buy, sell = _price(row.get("buyPrice")), _price(row.get("sellPrice"))
         start = start.replace(tzinfo=None)
-        if start.date() != day or (buy is None and sell is None):
+        if start.date() != day:
             continue
-        points[start] = PricePoint(start, buy, sell)
+        # Kept also without a price: the one before it must not fill in.
+        points[start] = PricePoint(
+            start, _price(row.get("buyPrice")), _price(row.get("sellPrice"))
+        )
     if rows and not points:
         return None
     return DayPrices(day, tuple(points[start] for start in sorted(points)))

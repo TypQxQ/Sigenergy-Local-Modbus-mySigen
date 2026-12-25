@@ -113,7 +113,7 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
         for changes in (
             {"start": START + timedelta(minutes=5)}, {"minutes": 20}, {"minutes": 0},
             {"start": NOW.replace(minute=0)}, {"start": midnight - timedelta(minutes=165)},
-            {"power_kw": 0}, {"power_kw": 101}, {"load_type": "sauna"},
+            {"power_kw": 0}, {"power_kw": 0.001}, {"power_kw": 101}, {"load_type": "sauna"},
         ):
             coordinator = _PlanCoordinator(())
             with self.subTest(changes), self.assertRaises(control.CommandRefused):

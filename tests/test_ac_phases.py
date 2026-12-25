@@ -118,6 +118,7 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
     async def test_refusals_send_nothing(self):
         for answer, phases, mode, reason in (
             (output(1, runStatus=3), "one_phase", "solar_surplus", "is charging"),
+            (output(1, runStatus=None), "one_phase", "solar_surplus", "does not say"),
             (output(1, meterPhase=None), "one_phase", "solar_surplus", "phase is metered"),
             (output(0, isSupportThreePhase=False), "three_phases", "solar_surplus", "not offer"),
             (output(1, None), "auto", "solar_surplus", "not offer"),

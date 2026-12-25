@@ -59,8 +59,10 @@ class TestParsing(unittest.TestCase):
         ]}, DAY)
         self.assertEqual(
             [(p.start, p.buy, p.sell) for p in prices.points],
-            [(at(1), 0.0, None), (at(2), 0.3, None)],
+            [(at(1), 0.0, None), (at(2), 0.3, None), (at(3), None, None)],
         )
+        # A time without a price is unknown, not the price before it.
+        self.assertIsNone(prices.at(at(3)).buy)
 
     def test_no_prices_and_unreadable_answers(self):
         # A plant without a tariff: an answer, but without a price.

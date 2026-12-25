@@ -1074,6 +1074,10 @@ async def async_set_ac_phases(
                 "The charger is charging. Stop it first, then change the phases. "
                 "Nothing was sent."
             )
+        if current.charging is None:
+            raise CommandRefused(
+                "mySigen does not say whether the charger is charging. Nothing was sent."
+            )
         if phases == "one_phase" and not current.meter_phase_known:
             raise CommandRefused(
                 "mySigen does not know which phase is metered. Choose one phase in the "
@@ -1230,9 +1234,11 @@ async def async_add_planned_load(
     code = PLANNED_LOAD_TYPES.get(load_type)
     if code is None:
         raise CommandRefused(f"Load type {load_type!r} is not available.")
+    # Checked as it is sent, so a tiny power can't turn into none.
+    power_kw = round(float(power_kw), 2)
     if not 0 < power_kw <= MAX_PLANNED_LOAD_KW:
-        raise CommandRefused(f"The power must be above 0 and at most {MAX_PLANNED_LOAD_KW:g} kW.")
-    wanted = PlannedLoad(code, start, minutes, round(float(power_kw), 2))
+        raise CommandRefused(f"The power must be at least 0.01 and at most {MAX_PLANNED_LOAD_KW:g} kW.")
+    wanted = PlannedLoad(code, start, minutes, power_kw)
     _check_planned_time(start, minutes, now())
     listed: list[PlannedLoad] = []
 

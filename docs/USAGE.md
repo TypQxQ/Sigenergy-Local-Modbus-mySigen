@@ -233,7 +233,7 @@ Start and stop charging, the power limits and the charger's own readings stay in
 
 **AC charging phases** follows the app's own rules. A change is refused, with nothing sent, when:
 
-- the charger is charging: stop it first. Only the automatic switching itself can be turned on or off meanwhile;
+- the charger is charging, or mySigen doesn't say whether it is: stop it first. Only the automatic switching itself can be turned on or off meanwhile;
 - you choose automatic while the charging mode is *Charge now at full power*;
 - you choose 1 phase and mySigen doesn't know which phase is metered: choose 1 phase in the app the first time.
 
