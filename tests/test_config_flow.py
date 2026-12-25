@@ -264,7 +264,8 @@ class TestEmailedCode(unittest.TestCase):
         self.answers = []
 
         class Session:
-            def __init__(self, http, region, username, password):
+            def __init__(self, http, region, username, password, guard=None):
+                self.guard = guard
                 self.waiting_for_code = False
                 self.refresh_token = None
                 self.codes = []
@@ -308,7 +309,7 @@ class TestEmailedCode(unittest.TestCase):
     def _flow(self):
         flow = _flow()
         del flow._async_login_error
-        flow.hass = None
+        flow.hass = types.SimpleNamespace(data={})
         return flow
 
     def test_setup_asks_for_the_code_and_saves_the_sign_in_at_the_end(self):
@@ -351,11 +352,22 @@ class TestEmailedCode(unittest.TestCase):
 
     def test_sign_in_again_and_reconfigure_ask_for_the_code_too(self):
         flow = self._flow()
-        flow._get_reauth_entry = lambda: types.SimpleNamespace(data=dict(ACCOUNT), options={})
+        flow._get_reauth_entry = lambda: types.SimpleNamespace(
+            entry_id="01ENTRY", data=dict(ACCOUNT), options={})
+        guard = self.api.SignInGuard(refusal=self.api.MySigenCodeRequired("sent", 300))
+        flow.hass.data = {const.DOMAIN: {"01ENTRY_sign_in": guard}}
         self.assertEqual(
             _run(flow.async_step_reauth_confirm({"password": "new"}))["step_id"], "code")
-        self.answers = [None]
+        # The code emailed to the running connection can be used.
+        self.assertIs(self.sessions[0].guard.refusal, guard.refusal)
+        self.assertIsNot(self.sessions[0].guard, guard)
+        # When mySigen refuses it as too old, the next try gets a new one.
+        self.answers = [self.api.MySigenCodeError("old", expired=True), None]
         result = _run(flow.async_step_code({"code": "1"}))
+        self.assertEqual(result["step_id"], "reauth_confirm")
+        _run(flow.async_step_reauth_confirm({"password": "new"}))
+        self.assertIsNone(self.sessions[1].guard)
+        result = _run(flow.async_step_code({"code": "2"}))
         self.assertEqual(result["data_updates"], {"password": "new"})
         self.assertEqual(len(self.saved), 1)
 

@@ -36,6 +36,7 @@ from .api import (
     MySigenPermissionError,
     MySigenRateLimitError,
     MySigenSession,
+    SignInGuard,
 )
 from .const import (
     CONF_ALLOW_CONTROL,
@@ -142,15 +143,22 @@ class MySigenConfigFlow(ConfigFlow, domain=DOMAIN):
         username: str,
         password: str,
         plant_entry_id: str | None = None,
+        guard: SignInGuard | None = None,
     ) -> str | None:
         """Try one login and return a form error key, or None on success.
 
         With a plant, also require that the account's station contains one
-        of that plant's inverters.
+        of that plant's inverters. `guard` continues the connection's own
+        sign-in, for which mySigen has just emailed a code.
         """
         account = (region, username, password)
         if self._session is None or self._account != account or not self._session.usable:
-            self._session = MySigenSession(async_get_clientsession(self.hass), *account)
+            if self._session is not None:
+                # Tried here before: that code was refused, so get a new one.
+                guard = None
+            self._session = MySigenSession(
+                async_get_clientsession(self.hass), *account, guard=guard
+            )
             self._account = account
         self._plant_to_check = plant_entry_id
         return await self._async_check_account(self._session)
@@ -347,8 +355,10 @@ class MySigenConfigFlow(ConfigFlow, domain=DOMAIN):
             return self._show_reauth_form({})
         entry = self._get_reauth_entry()
         password = user_input[CONF_PASSWORD]
+        guard = self.hass.data.get(DOMAIN, {}).get(f"{entry.entry_id}_sign_in")
         error = await self._async_login_error(
-            entry.data[CONF_REGION], entry.data[CONF_USERNAME], password
+            entry.data[CONF_REGION], entry.data[CONF_USERNAME], password,
+            guard=guard.with_valid_code() if guard else None,
         )
         if error is None:
             return await self._async_finish_reauth(password)

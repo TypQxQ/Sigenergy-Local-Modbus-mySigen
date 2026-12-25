@@ -13,7 +13,7 @@ import asyncio
 import base64
 from collections.abc import Awaitable, Callable
 import copy
-from dataclasses import dataclass, field as dataclass_field
+from dataclasses import dataclass, field as dataclass_field, replace
 from datetime import datetime, timezone
 import logging
 import re
@@ -247,10 +247,11 @@ class MySigenAuthError(MySigenError):
 class MySigenCodeRequired(MySigenAuthError):
     """The password was right; mySigen wants the code it emailed."""
 
-    def __init__(self, challenge_id: str) -> None:
+    def __init__(self, challenge_id: str, lifetime: float = 0.0) -> None:
         super().__init__("mySigen asks for an emailed code")
         # Part of the sign-in, so not in the message.
         self.challenge_id = challenge_id
+        self.expires_at = time.monotonic() + lifetime
 
 
 class MySigenCodeError(MySigenAuthError):
@@ -1684,13 +1685,20 @@ def parse_override(data: Any) -> OverrideStatus:
     return OverrideStatus(enabled, mode, ends_at, explicit)
 
 
-def _challenge_id(data: Any) -> str | None:
-    """The id that ties an emailed code to the sign-in that asked for it."""
+def _challenge(data: Any) -> tuple[str, float] | None:
+    """The id that ties an emailed code to its sign-in, and its seconds left."""
     if not isinstance(data, dict):
         return None
     if isinstance(data.get("challenge"), dict):
         data = data["challenge"]
-    return str(data.get("challenge_id") or data.get("challengeId") or "") or None
+    challenge_id = str(data.get("challenge_id") or data.get("challengeId") or "")
+    if not challenge_id:
+        return None
+    try:
+        lifetime = float(data.get("expires_in") or data.get("expiresIn") or 0)
+    except (TypeError, ValueError):
+        lifetime = 0.0
+    return challenge_id, lifetime
 
 
 async def _async_request_token(
@@ -1717,8 +1725,8 @@ async def _async_request_token(
         raise MySigenConnectionError(type(err).__name__) from err
 
     code = str(payload.get("code")) if isinstance(payload, dict) else None
-    if code in _CODE_REQUIRED and (challenge := _challenge_id(payload.get("data"))):
-        raise MySigenCodeRequired(challenge)
+    if code in _CODE_REQUIRED and (challenge := _challenge(payload.get("data"))):
+        raise MySigenCodeRequired(*challenge)
     if status == 429 or code == _CODE_RATE_LIMITED:
         raise MySigenRateLimitError(retry_after)
     if status in (400, 401, 403):
@@ -1752,6 +1760,16 @@ class SignInGuard:
 
     def clear(self) -> None:
         self.refusals, self.refusal = 0, None
+
+    def with_valid_code(self) -> SignInGuard | None:
+        """A copy for the sign-in form while the emailed code still works.
+
+        A copy, so that another password typed there leaves this one alone.
+        """
+        refusal = self.refusal
+        if isinstance(refusal, MySigenCodeRequired) and time.monotonic() < refusal.expires_at:
+            return replace(self)
+        return None
 
 
 class MySigenSession:

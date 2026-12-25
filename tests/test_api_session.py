@@ -254,7 +254,7 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
 
 def _challenge(number):
     return _Reply(200, {"code": 2001, "msg": "mfa required", "data": {
-        "challenge_id": f"secret-{number}", "masked_target": "u***@example.invalid"}})
+        "challenge_id": f"secret-{number}", "masked_target": "u***@example.invalid", "expires_in": 300}})
 
 
 class TestEmailedCode(unittest.IsolatedAsyncioTestCase):
@@ -314,6 +314,26 @@ class TestEmailedCode(unittest.IsolatedAsyncioTestCase):
         guard.refusal = api.MySigenAuthError("x")
         api.MySigenSession(http, "eu", "u", "changed", guard=guard)
         self.assertIsNone(guard.refusal)
+
+    async def test_the_form_can_use_the_code_the_connection_asked_for(self):
+        clock = [1000.0]
+        with patch.object(api.time, "monotonic", lambda: clock[0]):
+            guard = api.SignInGuard()
+            _, client = self._client([_challenge(1)], guard=guard)
+            with self.assertRaises(api.MySigenCodeRequired):
+                await client.async_sign_in()
+            # Same password: no new email, and the first code signs in.
+            http, form = self._client([TOKEN], guard=guard.with_valid_code())
+            with self.assertRaises(api.MySigenCodeRequired):
+                await form.async_sign_in()
+            await form.async_submit_code("123456")
+            self.assertEqual(http.posts, ["login_mfa"])
+            # Another password starts anew, and the connection still waits.
+            api.MySigenSession(http, "eu", "u", "changed", guard=guard.with_valid_code())
+            self.assertTrue(client.waiting_for_code)
+            # An old code is no use, so the form asks for a new one.
+            clock[0] += 300
+            self.assertIsNone(guard.with_valid_code())
 
     async def test_wrong_and_expired_codes(self):
         wrong, expired = (_Reply(200, {"code": code, "data": None}) for code in (2010, 2004))
