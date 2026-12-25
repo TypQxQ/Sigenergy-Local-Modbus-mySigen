@@ -371,6 +371,13 @@
           "bidirectional": "Charge and let the car supply power (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Surplus solar goes first to (mySigen)",
+        "state": {
+          "dc_charger": "DC charger",
+          "battery": "Battery"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI strategy preference (mySigen)",
         "state": {

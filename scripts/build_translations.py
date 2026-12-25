@@ -1637,6 +1637,30 @@ for _language, (_force, _vpp, _remote, _custom) in _OTHER_MODES.items():
     })
 
 
+# Who gets surplus solar first. Not checked by native speakers yet.
+KEYS.update({
+    "entity.select.solar_priority.name": "n_solar_priority",
+    "entity.select.solar_priority.state.dc_charger": "sp_dc_charger",
+    "entity.select.solar_priority.state.battery": "sp_battery",
+})
+_SOLAR_PRIORITY: dict[str, tuple[str, str, str]] = {
+    "sv": ("Solöverskott går först till", "DC-laddaren", "Batteriet"),
+    "da": ("Soloverskud går først til", "DC-laderen", "Batteriet"),
+    "nb": ("Soloverskudd går først til", "DC-laderen", "Batteriet"),
+    "de": ("Solarüberschuss geht zuerst an", "DC-Ladestation", "Batterie"),
+    "nl": ("Zonneoverschot gaat eerst naar", "DC-lader", "Batterij"),
+    "fr": ("Surplus solaire d'abord vers", "Chargeur DC", "Batterie"),
+    "es": ("El excedente solar va primero a", "Cargador DC", "Batería"),
+    "it": ("Il surplus solare va prima a", "Caricatore DC", "Batteria"),
+    "fi": ("Aurinkoylijäämä menee ensin", "DC-laturille", "Akulle"),
+    "pl": ("Nadwyżka słoneczna trafia najpierw do", "Ładowarka DC", "Bateria"),
+}
+for _language, (_name, _charger, _battery) in _SOLAR_PRIORITY.items():
+    LANGUAGES[_language].update({
+        "n_solar_priority": _name, "sp_dc_charger": _charger, "sp_battery": _battery,
+    })
+
+
 # The notice that Sigenergy ESS has the grid sensors, and why a setting has no
 # value. Not checked by native speakers yet.
 _REASONS = ("not_read_yet", "read_failed", "not_allowed", "not_reported")

@@ -371,6 +371,13 @@
           "bidirectional": "Oplad og lad bilen levere strøm (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Soloverskud går først til (mySigen)",
+        "state": {
+          "dc_charger": "DC-laderen",
+          "battery": "Batteriet"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI strategipræference (mySigen)",
         "state": {

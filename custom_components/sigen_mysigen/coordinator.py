@@ -42,6 +42,7 @@ from .api import (
     OverrideStatus,
     SmartLoad,
     SmartLoadState,
+    SolarPriority,
     read_retry_wait,
     smart_load_read_due,
     StormWatch,
@@ -170,6 +171,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.dc_charge_mode: DcChargeMode | None = None
         self.dc_charge_setting: DcChargeSetting | None = None
         self.v2x_enabled: bool | None = None
+        # Who gets surplus solar first; read while control is allowed.
+        self.solar_priority: SolarPriority | None = None
         self.soc_range: tuple[int, int] | None = None
         # AC charger; read with the DC charger whenever mySigen lists one.
         self.ac_charge_mode: AcChargeMode | None = None
@@ -341,6 +344,10 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.dc_charge_setting = value
         self.async_update_listeners()
 
+    def publish_solar_priority(self, value: SolarPriority) -> None:
+        self.solar_priority = value
+        self.async_update_listeners()
+
     def publish_v2x_enabled(self, value: bool) -> None:
         self.v2x_enabled = value
         self.async_update_listeners()
@@ -427,6 +434,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                     ("dc_charge_setting", self.session.async_dc_charge_setting),
                     ("v2x_enabled", self.session.async_v2x_enabled),
                 ]
+                if self.allow_control:
+                    # Shown only by a control, so not asked for without it.
+                    reads.append(("solar_priority", self.session.async_solar_priority))
             if self.soc_range is None:
                 # The charge limit's and both battery boost cut-offs' range.
                 reads.append(("soc_range", self.session.async_soc_range))

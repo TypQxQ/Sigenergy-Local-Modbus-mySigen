@@ -10,7 +10,7 @@
 ![Needs testers](https://img.shields.io/badge/needs_testers-10-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
-<sub>Updated 25 December 2026 · version 0.2.0b2</sub>
+<sub>Updated 25 December 2026 · version 0.2.0b3</sub>
 
 </div>
 
@@ -36,6 +36,7 @@
 | | Feature | What is missing |
 | :-: | --- | --- |
 | 🚗 | **DC charger** | Charging mode, battery boost and its cut-off are confirmed on one charger and V2X reads correctly; the charge limit, V2X minimum and V2X switch still need a charger |
+| ☀️ | **Surplus solar priority** | New in 0.2.0 Beta 3: DC charger or battery first; not yet tried on a plant |
 | 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes and the cut-off are untried |
 | 💡 | **Smart loads** | On/off switches and Auto/Manual control for SigenStor and Gateway ports; each tried on one plant only |
 | 🎯 | **Sigen AI strategy preference** | Profit Max, Balanced Energy or Self-use First; tried on one plant only |

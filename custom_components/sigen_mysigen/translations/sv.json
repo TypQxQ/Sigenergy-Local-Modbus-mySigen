@@ -371,6 +371,13 @@
           "bidirectional": "Ladda och låt bilen leverera el (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Solöverskott går först till (mySigen)",
+        "state": {
+          "dc_charger": "DC-laddaren",
+          "battery": "Batteriet"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI strategipreferens (mySigen)",
         "state": {

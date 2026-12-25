@@ -371,6 +371,13 @@
           "bidirectional": "Ładuj i pozwól autu oddawać energię (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Nadwyżka słoneczna trafia najpierw do (mySigen)",
+        "state": {
+          "dc_charger": "Ładowarka DC",
+          "battery": "Bateria"
+        }
+      },
       "ai_strategy": {
         "name": "Preferencja strategii Sigen AI (mySigen)",
         "state": {

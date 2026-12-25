@@ -10,7 +10,8 @@ Never log request bodies, response bodies, credentials or tokens.
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
+import copy
+from dataclasses import dataclass, field as dataclass_field
 from datetime import datetime, timezone
 import logging
 import re
@@ -113,6 +114,12 @@ _AC_MODE_PATH = "device/charge/mode/ac"
 _AC_SUPPORT_PATH = "device/charge/mode/support/mode"
 _AC_LIVE_PATH = "device/acevse/charge/realtime"
 _DC_V2X_PATH = "device/station-v2x/select"
+# The station's energy profile, which holds who gets surplus solar first. The
+# paths, codes and the form of the write follow sigenergy2mqtt (MIT License,
+# https://github.com/seud0nym/sigenergy2mqtt). The write replaces the whole
+# profile, export and import limits included.
+_PROFILE_PATH = "device/energy-profile/setting/{station_id}"
+_PROFILE_WRITE_PATH = "device/energy-profile/setting"
 _DC_V2X_WRITE_PATH = "device/station-v2x/open-close"
 # The levels the mySigen app allows on its charger pages, for the station; it
 # limits the battery boost cut-off of both chargers to this range.
@@ -687,6 +694,102 @@ def parse_dc_charge_mode(data: Any) -> DcChargeMode | None:
     if not isinstance(data, dict) or _int_or_none(data.get("chargeMode")) is None:
         return None
     return DcChargeMode(dict(data))
+
+
+# Who gets surplus solar first -> its device code in the energy profile.
+SOLAR_PRIORITIES = {"dc_charger": 5, "battery": 4}
+
+
+@dataclass(frozen=True)
+class SolarPriority:
+    """The energy profile, of which only the surplus solar order is used.
+
+    `raw` is the whole profile, because a change has to send all of it back.
+    """
+
+    raw: dict[str, Any] = dataclass_field(repr=False)
+
+    @property
+    def entries(self) -> list[dict[str, Any]]:
+        """The Sigenergy devices sharing surplus solar, first served first."""
+        entries = [
+            entry for entry in self.raw["pvPriority"]
+            if isinstance(entry, dict) and _int_or_none(entry.get("loadsType")) == 1
+            and _int_or_none(entry.get("sgDeviceType")) is not None
+            and _float_or_none(entry.get("priority")) is not None
+        ]
+        return sorted(entries, key=lambda entry: -float(entry["priority"]))
+
+    @property
+    def order(self) -> list[int]:
+        """The device codes, first served first."""
+        return [int(entry["sgDeviceType"]) for entry in self.entries]
+
+    @property
+    def _others(self) -> list[Any]:
+        """The entries that are not shown here, such as smart loads."""
+        own = self.entries
+        return [entry for entry in self.raw["pvPriority"] if entry not in own]
+
+    @property
+    def first(self) -> str | None:
+        """Which of the DC charger and the battery comes before the other.
+
+        None unless the order holds each of them once, every Sigenergy device
+        in it could be read and no two share a place: a change sends them all
+        with a place each.
+        """
+        if any(
+            isinstance(entry, dict) and _int_or_none(entry.get("loadsType")) == 1
+            for entry in self._others
+        ):
+            return None
+        order = self.order
+        if len({float(entry["priority"]) for entry in self.entries}) != len(order):
+            return None
+        if any(order.count(code) != 1 for code in SOLAR_PRIORITIES.values()):
+            return None
+        return min(SOLAR_PRIORITIES, key=lambda name: order.index(SOLAR_PRIORITIES[name]))
+
+    def body(self, first: str) -> dict[str, Any]:
+        """The whole profile with the charger and battery in the asked order.
+
+        Only those two trade places. The rest goes back as read, in the form
+        the app sends: without the other loads' entries, which mySigen keeps,
+        and without a preheating mode.
+        """
+        entries = self.entries
+        if self.first != first:
+            one, two = (self.order.index(code) for code in SOLAR_PRIORITIES.values())
+            entries[one], entries[two] = entries[two], entries[one]
+        body = copy.deepcopy(self.raw)
+        body.pop("isIndustry", None)
+        body["pvPriority"] = [
+            {
+                "loadsType": 1,
+                "sgDeviceType": int(entry["sgDeviceType"]),
+                "smartLoadsPath": entry.get("smartLoadsPath"),
+                "priority": len(entries) - index,
+            }
+            for index, entry in enumerate(entries)
+        ]
+        if isinstance(body.get("packPreheatingInfoVO"), dict):
+            body["packPreheatingInfoVO"]["preheatingMode"] = None
+        return body
+
+    def also_changed(self, before: SolarPriority) -> list[str]:
+        """Names of the profile's other settings that differ from `before`."""
+        names = (self.raw.keys() | before.raw.keys()) - {"pvPriority"}
+        changed = sorted(name for name in names if self.raw.get(name) != before.raw.get(name))
+        if self._others != before._others or sorted(self.order) != sorted(before.order):
+            changed.append("pvPriority")
+        return changed
+
+
+def parse_solar_priority(data: Any) -> SolarPriority | None:
+    if not isinstance(data, dict) or not isinstance(data.get("pvPriority"), list):
+        return None
+    return SolarPriority(dict(data))
 
 
 @dataclass(frozen=True)
@@ -1733,6 +1836,18 @@ class MySigenSession:
 
     async def async_v2x_enabled(self) -> bool | None:
         return parse_v2x_enabled(await self._async_dc_get("vehicle discharging", _DC_V2X_PATH))
+
+    async def async_solar_priority(self) -> SolarPriority | None:
+        """The energy profile with the order in which surplus solar is shared."""
+        return parse_solar_priority(
+            await self._async_station_get("solar priority", _PROFILE_PATH)
+        )
+
+    async def async_set_solar_priority(self, current: SolarPriority, first: str) -> None:
+        """Send the whole profile back with a new order. Sent once."""
+        await self._async_put("set solar priority", _PROFILE_WRITE_PATH, {
+            **current.body(first), "stationId": await self._async_station_number(),
+        })
 
     async def async_soc_range(self) -> tuple[int, int] | None:
         return parse_soc_range(await self._async_get(

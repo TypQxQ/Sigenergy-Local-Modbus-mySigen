@@ -371,6 +371,13 @@
           "bidirectional": "Cargar y dejar que el coche suministre energía (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "El excedente solar va primero a (mySigen)",
+        "state": {
+          "dc_charger": "Cargador DC",
+          "battery": "Batería"
+        }
+      },
       "ai_strategy": {
         "name": "Preferencia de estrategia de Sigen AI (mySigen)",
         "state": {

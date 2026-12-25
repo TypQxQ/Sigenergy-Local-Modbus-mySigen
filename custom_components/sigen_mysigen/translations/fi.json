@@ -371,6 +371,13 @@
           "bidirectional": "Lataa ja anna auton syöttää sähköä (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Aurinkoylijäämä menee ensin (mySigen)",
+        "state": {
+          "dc_charger": "DC-laturille",
+          "battery": "Akulle"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI -strategia (mySigen)",
         "state": {

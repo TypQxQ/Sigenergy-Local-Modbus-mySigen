@@ -371,6 +371,13 @@
           "bidirectional": "Laden und das Auto Strom liefern lassen (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Solarüberschuss geht zuerst an (mySigen)",
+        "state": {
+          "dc_charger": "DC-Ladestation",
+          "battery": "Batterie"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI Strategiepräferenz (mySigen)",
         "state": {

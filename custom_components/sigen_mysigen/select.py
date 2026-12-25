@@ -17,6 +17,7 @@ from .api import (
     OPERATING_MODE_NAMES,
     OPERATING_MODES,
     SMART_LOAD_MODE_NAMES,
+    SOLAR_PRIORITIES,
     SmartLoad,
     smart_load_mode_name,
 )
@@ -28,6 +29,7 @@ from .control import (
     async_set_dc_charge_mode,
     async_set_operating_mode,
     async_set_smart_load_mode,
+    async_set_solar_priority,
 )
 from .link import remote_ems_state
 from .entity import MySigenEntity
@@ -47,6 +49,7 @@ async def async_setup_entry(
     ]
     if coordinator.has_dc_charger:
         entities.append(DcChargingMode(coordinator, "dc_charger_charging_mode"))
+        entities.append(SolarPrioritySelect(coordinator, "solar_priority"))
     if coordinator.has_ac_charger:
         entities.append(AcChargingMode(coordinator, "ac_charger_charging_mode"))
     entities.extend(SmartLoadModeSelect(coordinator, load) for load in coordinator.smart_loads)
@@ -145,6 +148,36 @@ class DcChargingMode(MySigenEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         await async_run_setting(
             self.coordinator, async_set_dc_charge_mode(self.coordinator, mode=option)
+        )
+
+
+class SolarPrioritySelect(MySigenEntity, SelectEntity):
+    """Whether the DC charger or the battery gets surplus solar first.
+
+    A setting for the whole plant. Unavailable unless mySigen lists both. The
+    `device_order` attribute has mySigen's device codes, first served first.
+    """
+
+    _attr_entity_registry_enabled_default = False
+    _attr_options = list(SOLAR_PRIORITIES)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.current_option is not None
+
+    @property
+    def current_option(self) -> str | None:
+        priority = self.coordinator.solar_priority
+        return priority.first if priority is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, list[int]]:
+        priority = self.coordinator.solar_priority
+        return {"device_order": priority.order if priority is not None else []}
+
+    async def async_select_option(self, option: str) -> None:
+        await async_run_setting(
+            self.coordinator, async_set_solar_priority(self.coordinator, first=option)
         )
 
 

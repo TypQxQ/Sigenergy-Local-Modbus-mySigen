@@ -87,6 +87,34 @@ async def _ac_charger_probe(coordinator: Any) -> dict[str, Any]:
     return result
 
 
+async def _solar_priority_probe(coordinator: Any) -> dict[str, Any]:
+    """Who shares surplus solar, read once for this download on any plant.
+
+    Shows how mySigen lists devices the add-on can't order yet. The profile's
+    settings stay out: only the devices' codes and the field names are kept.
+    """
+    if wait := coordinator.rate_limit_wait:
+        return {"probe": f"rate limited: waiting {wait:.0f} s"}
+    try:
+        solar = await coordinator.session.async_solar_priority()
+    except MySigenRateLimitError as err:
+        wait = coordinator.note_rate_limit(err)
+        return {"probe": f"rate limited: waiting {wait:.0f} s"}
+    except MySigenError as err:
+        return {"probe": f"unavailable: {type(err).__name__}: {err}"}
+    if solar is None:
+        return {"probe": "no priority list"}
+    keep = ("loadsType", "sgDeviceType", "smartLoadsPath", "priority")
+    return {
+        "first": solar.first,
+        "devices": [
+            {name: _small_ints(entry.get(name)) for name in keep}
+            for entry in solar.raw["pvPriority"] if isinstance(entry, dict)
+        ],
+        "profile_fields": sorted(solar.raw),
+    }
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
@@ -284,6 +312,8 @@ async def async_get_config_entry_diagnostics(
         "session_energy_kwh": coordinator.ac_session_energy,
         **await _ac_charger_probe(coordinator),
     }
+
+    result["solar_priority"] = await _solar_priority_probe(coordinator)
 
     # Positions and which readings arrived; the serial numbers stay out.
     reader = coordinator.modules

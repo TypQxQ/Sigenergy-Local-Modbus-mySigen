@@ -371,6 +371,13 @@
           "bidirectional": "Laden en de auto stroom laten leveren (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Zonneoverschot gaat eerst naar (mySigen)",
+        "state": {
+          "dc_charger": "DC-lader",
+          "battery": "Batterij"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI strategievoorkeur (mySigen)",
         "state": {

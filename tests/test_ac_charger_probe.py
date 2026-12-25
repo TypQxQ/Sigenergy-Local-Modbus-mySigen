@@ -177,5 +177,25 @@ class TestProbe(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session.asked, [])
 
 
+class TestSolarPriorityProbe(unittest.IsolatedAsyncioTestCase):
+    async def test_only_codes_and_field_names(self):
+        class Session:
+            async def async_solar_priority(self):
+                return api.parse_solar_priority({
+                    "stationId": "42", "exportLimit": 5.5,
+                    "pvPriority": [{"loadsType": 1, "sgDeviceType": 4, "smartLoadsPath": None,
+                                    "priority": 2, "name": "Home"}],
+                })
+
+        result = await diagnostics._solar_priority_probe(_coordinator(Session()))
+        self.assertEqual(result, {
+            "first": None,
+            "devices": [{"loadsType": 1, "sgDeviceType": 4, "smartLoadsPath": None, "priority": 2}],
+            "profile_fields": ["exportLimit", "pvPriority", "stationId"],
+        })
+        result = await diagnostics._solar_priority_probe(_coordinator(Session(), wait=30.0))
+        self.assertEqual(result, {"probe": "rate limited: waiting 30 s"})
+
+
 if __name__ == "__main__":
     unittest.main()

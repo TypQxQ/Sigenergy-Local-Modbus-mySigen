@@ -197,6 +197,7 @@ When mySigen lists a DC charger, its sensors appear by themselves. With **Allow 
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
 | 🔀 | DC charging mode | Dropdown | Charge now at full power, charge on solar surplus only, or charge and let the car supply power (V2X) |
+| ☀️ | Surplus solar goes first to | Dropdown | DC charger or battery: which of them gets surplus solar first, as **Solar Source Priority** in the app. It applies to the whole plant. Unavailable unless mySigen lists both |
 | 🔝 | DC charge limit | Number, % | Charging stops when the car reaches this charge level |
 | 🔒 | Minimum EV charge for V2X | Number, % | The car stops supplying power at this level, so at least this much stays in the car |
 | 🏠 | Allow power from EV (V2X) | Switch | Allow or block the car powering the home, no Remote EMS needed |
@@ -207,6 +208,9 @@ Start and stop charging and the power limits stay in Sigenergy ESS. These settin
 
 > [!NOTE]
 > **Tried on two chargers so far.** Changing the charging mode, battery boost and its cut-off is confirmed on a real charger, and the V2X state reads correctly. The charge limit, V2X minimum and V2X switch have not been confirmed yet. Have a DC charger? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+
+> [!IMPORTANT]
+> **Surplus solar goes first to** is new and not yet tried on a plant with the add-on. mySigen takes this setting only together with the rest of the plant's energy profile, such as export and import limits. The add-on reads the profile right before a change, sends it back with only the order changed, and reads it again. If any other setting differs afterwards, you get an error that names it. Don't change other plant settings in the app at the same moment.
 
 ## 🔋 AC charger
 

@@ -25,6 +25,7 @@ from .api import (
     DEFAULT_LEVEL_RANGE,
     CONTROL_MODES,
     DC_CHARGE_MODES,
+    SOLAR_PRIORITIES,
     GRID_GOING_OFF,
     GRID_OFF,
     GRID_ON,
@@ -605,6 +606,66 @@ async def async_set_dc_charge_mode(
         settle=True,
         readbacks=3,
     )
+
+
+async def async_set_solar_priority(
+    coordinator: Any,
+    *,
+    first: str,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Give the DC charger or the battery surplus solar first.
+
+    mySigen takes the whole energy profile at once, so the profile read just
+    before is compared with the one read back, and any other setting that
+    differs is reported.
+    """
+    _check_charger(coordinator)
+    if first not in SOLAR_PRIORITIES:
+        raise CommandRefused(f"Solar priority {first!r} is not available.")
+    read_before: list[Any] = []
+    read_after: list[Any] = []
+
+    def before(current: Any) -> None:
+        if current.first is None:
+            raise CommandRefused(
+                "mySigen does not list both the DC charger and the battery for surplus "
+                "solar. Nothing was sent."
+            )
+        read_before.append(current)
+
+    def publish(latest: Any) -> None:
+        read_after.append(latest)
+        coordinator.publish_solar_priority(latest)
+
+    def check_the_rest() -> None:
+        if read_before and read_after and (
+            names := read_after[-1].also_changed(read_before[-1])
+        ):
+            coordinator.record_setting("solar_priority", RESULT_NOT_CONFIRMED)
+            raise CommandNotConfirmed(
+                "Other settings in mySigen's energy profile differ after the change: "
+                f"{', '.join(names)}. Check them in the mySigen app."
+            )
+
+    try:
+        result = await _change_setting(
+            coordinator,
+            "solar_priority",
+            read=coordinator.session.async_solar_priority,
+            send=lambda current: coordinator.session.async_set_solar_priority(current, first),
+            expected=lambda current: current.first == first,
+            publish=publish,
+            sleep=sleep,
+            before=before,
+            settle=True,
+            readbacks=3,
+        )
+    except CommandNotConfirmed:
+        check_the_rest()
+        raise
+    check_the_rest()
+    return result
 
 
 async def async_set_dc_discharge_floor(

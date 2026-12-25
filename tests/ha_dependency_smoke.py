@@ -228,6 +228,47 @@ async def check_unknown_reasons(hass):
     assert export.is_on is True and limit.native_value == 5
 
 
+async def check_solar_priority(hass):
+    """The dropdown follows the profile, and is unavailable without both devices."""
+    coordinator_module = importlib.import_module(f"{PACKAGE}.coordinator")
+    select = importlib.import_module(f"{PACKAGE}.select")
+    api = importlib.import_module(f"{PACKAGE}.api")
+    base = coordinator_module.MySigenCoordinator
+    asked = []
+
+    def device(code, priority):
+        return {"loadsType": 1, "sgDeviceType": code, "priority": priority}
+
+    class Session:
+        def __getattr__(self, name):
+            async def read():
+                asked.append(name)
+                if name == "async_solar_priority":
+                    return api.parse_solar_priority({"pvPriority": profile})
+                return None
+            return read
+
+    coordinator = SimpleNamespace(
+        command_lock=asyncio.Lock(), rate_limit_wait=0, has_dc_charger=True, has_ac_charger=False,
+        allow_control=False, soc_range=(0, 100), session=Session(), last_update_success=True,
+        config_entry=SimpleNamespace(
+            entry_id="01DC", data={importlib.import_module(f"{PACKAGE}.const").CONF_PLANT_ENTRY_ID: "x"}
+        ),
+        hass=hass, solar_priority=None, _charger_failures=0,
+    )
+    entity = select.SolarPrioritySelect(coordinator, "solar_priority")
+    profile = [device(4, 1), device(5, 2)]
+    await base._async_read_charger(coordinator)
+    assert "async_solar_priority" not in asked and not entity.available
+    coordinator.allow_control = True
+    await base._async_read_charger(coordinator)
+    assert entity.available and entity.current_option == "dc_charger"
+    assert entity.extra_state_attributes == {"device_order": [5, 4]}
+    profile = [device(4, 1)]
+    await base._async_read_charger(coordinator)
+    assert not entity.available
+
+
 async def main():
     # Every module must import; a missing dependency shows up here.
     for path in sorted(COMPONENT.glob("*.py")):
@@ -291,6 +332,7 @@ async def main():
         await ir.async_load(hass)
         await check_grid_sensor_handover(hass)
         await check_unknown_reasons(hass)
+        await check_solar_priority(hass)
         await hass.async_stop(force=True)
     print("Add-on imports, forms and action schemas pass on Home Assistant")
 
