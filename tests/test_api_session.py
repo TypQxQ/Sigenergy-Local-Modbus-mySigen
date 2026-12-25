@@ -131,6 +131,40 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
                 await client.async_override_status()
         self.assertEqual(http.posts, ["password", "refresh_token", "password"])
 
+    async def test_refused_password_after_the_token_ran_out_waits_longer(self):
+        ok = _Reply(200, {"code": 0, "data": {"enable": True}})
+        # HTTP 424 and 500 are faults; 401 still asks for the password.
+        for status, error in ((424, api.MySigenConnectionError),
+                              (500, api.MySigenConnectionError),
+                              (401, api.MySigenAuthError)):
+            http, client = self._client(STATION, ok)
+            clock = [1000.0]
+            tried = []
+            with patch.object(api.time, "monotonic", lambda: clock[0]):
+                await client.async_station_id()
+                clock[0] = start = 5000.0
+                http.tokens = [_Reply(424, {"code": 1})] + [_Reply(status, None)] * 100
+                for _ in range(60):
+                    before = http.posts.count("password")
+                    with self.assertRaises(error):
+                        await client.async_override_status()
+                    if http.posts.count("password") > before:
+                        tried.append(clock[0] - start)
+                    clock[0] += 30
+                self.assertEqual(tried, [0, 60, 180, 420, 900, 1500], status)
+                # mySigen accepts the sign-in again.
+                http.tokens = []
+                clock[0] += 600
+                self.assertTrue((await client.async_override_status()).enabled)
+
+    async def test_sign_in_without_an_answer_is_tried_again_at_once(self):
+        ok = _Reply(200, {"code": 0, "data": {"enable": True}})
+        http, client = self._client(STATION, ok)
+        with patch.object(http, "post", side_effect=TimeoutError):
+            with self.assertRaises(api.MySigenConnectionError):
+                await client.async_override_status()
+        self.assertTrue((await client.async_override_status()).enabled)
+
     async def test_one_read_always_refused_leaves_the_others_alone(self):
         ok = _Reply(200, {"code": 0, "data": {"enable": False}})
         http, client = self._client(STATION, EXPIRED, EXPIRED, ok, EXPIRED, ok)

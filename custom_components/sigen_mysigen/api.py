@@ -1737,6 +1737,10 @@ class MySigenSession:
         # Sign-ins in a row because the session was dropped, and the last one.
         self._drops = 0
         self._dropped_at = float("-inf")
+        # Password sign-ins in a row that mySigen refused, and the last one.
+        self._refusals = 0
+        self._refused_at = float("-inf")
+        self._refusal: MySigenAuthError | MySigenConnectionError | None = None
         self._station_id: str | None = None
         # DC chargers mySigen lists for the station, read with the station id.
         self.dc_serials: tuple[str, ...] = ()
@@ -1762,11 +1766,31 @@ class MySigenSession:
         self._expires_at = time.monotonic() + max(0, lifetime - _TOKEN_MARGIN)
 
     async def _async_login(self) -> None:
-        self._store(await _async_request_token(self._session, self._region, {
-            "username": self._username,
-            "password": encrypt_password(self._password),
-            "grant_type": "password",
-        }))
+        """Sign in with the password, with a growing wait after refusals.
+
+        Every read comes here while there is no valid token, and repeated
+        refused passwords could lock the account.
+        """
+        if self._refusal and time.monotonic() - self._refused_at < read_retry_wait(
+            self._refusals, start=_SIGN_IN_WAIT, longest=_SIGN_IN_WAIT_MAX
+        ):
+            raise self._refusal.with_traceback(None)
+        try:
+            tokens = await _async_request_token(self._session, self._region, {
+                "username": self._username,
+                "password": encrypt_password(self._password),
+                "grant_type": "password",
+            })
+        except (MySigenAuthError, MySigenConnectionError) as err:
+            # Without a status mySigen never answered, so it's tried again
+            # as soon as the network is back.
+            if isinstance(err, MySigenAuthError) or err.status is not None:
+                self._refusals += 1
+                self._refused_at = time.monotonic()
+                self._refusal = err
+            raise
+        self._refusals, self._refusal = 0, None
+        self._store(tokens)
 
     async def _async_ensure_token(self) -> None:
         if self._access_token and time.monotonic() < self._expires_at:
