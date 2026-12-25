@@ -35,6 +35,7 @@ from .api import (
     MAX_POWER_LIMIT_KW,
     MIN_OVERRIDE_MINUTES,
     GatewayReadings,
+    ModeChoices,
     MySigenAuthError,
     MySigenConnectionError,
     MySigenError,
@@ -335,6 +336,17 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         if power_kw and power_kw != self.ac_grid_power:
             self.set_option(CONF_AC_GRID_POWER, power_kw)
             self.async_update_listeners()
+
+    def _keep_mode_choices(self, choices: ModeChoices) -> None:
+        """An answer without any mode is more likely a passing fault."""
+        if choices.codes:
+            self.available_modes = choices.codes
+            self.custom_profiles = choices.profiles
+            self._modes_read_at = time.monotonic()
+
+    def publish_mode_choices(self, choices: ModeChoices) -> None:
+        self._keep_mode_choices(choices)
+        self.async_update_listeners()
 
     def publish_operating_mode(self, mode: CurrentMode) -> None:
         self.current_mode = mode
@@ -637,10 +649,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             except (MySigenConnectionError, MySigenPermissionError) as err:
                 _LOGGER.debug("mySigen mode list read failed: %s", err)
             else:
-                if choices.codes:
-                    self.available_modes = choices.codes
-                    self.custom_profiles = choices.profiles
-                    self._modes_read_at = time.monotonic()
+                self._keep_mode_choices(choices)
         reads = [("peak_shaving", self.session.async_peak_shaving)]
         if self.allow_control:
             # Shown only by controls, so not asked for without them.

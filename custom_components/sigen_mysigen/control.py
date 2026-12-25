@@ -364,10 +364,13 @@ async def async_set_operating_mode(
     """Choose the operating mode, or a custom profile by its name.
 
     It stays until changed back. The list of profiles is read again before a
-    profile is sent, so one that was removed in the app is refused.
+    profile is sent: one that was removed in the app, or whose name now belongs
+    to another profile, is refused.
     """
     code = OPERATING_MODES.get(mode)
-    is_profile = mode in coordinator.custom_profiles
+    # The profile behind the name when it was chosen.
+    profile_id = coordinator.custom_profiles.get(mode)
+    is_profile = profile_id is not None
     if code is None and mode in OPERATING_MODE_NAMES:
         raise CommandRefused(
             f"The operating mode {mode!r} can't be chosen from Home Assistant. Remote "
@@ -382,11 +385,13 @@ async def async_set_operating_mode(
         nonlocal wanted
         if wanted is None:
             choices = await coordinator.session.async_mode_choices()
-            if mode not in choices.profiles:
+            if choices.profiles.get(mode) != profile_id:
+                coordinator.publish_mode_choices(choices)
                 raise CommandRefused(
-                    f"mySigen no longer lists the custom profile {mode!r}. Nothing was sent."
+                    f"The custom profile {mode!r} was changed or removed in the mySigen app. "
+                    "The list is updated; choose again. Nothing was sent."
                 )
-            wanted = CurrentMode(CUSTOM_PROFILE_MODE, choices.profiles[mode])
+            wanted = CurrentMode(CUSTOM_PROFILE_MODE, profile_id)
         return await coordinator.session.async_current_mode()
 
     def before(_current: Any) -> None:
@@ -964,6 +969,9 @@ async def async_set_ac_grid_charging(
 
     def before(current: Any) -> None:
         _check_grid_charging_reported(current)
+        if not enabled:
+            # The power just read: mySigen clears it with this change.
+            coordinator.remember_ac_grid_power(current.grid_power)
         if enabled and not power(current):
             raise CommandRefused(
                 "Set the AC charger's max grid power first. mySigen needs it to switch "

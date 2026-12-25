@@ -286,6 +286,7 @@ async def check_profiles_and_grid_charging(hass):
         remember_ac_grid_power = base.remember_ac_grid_power
         publish_ac_charge_mode = base.publish_ac_charge_mode
         set_option = base.set_option
+        _keep_mode_choices = base._keep_mode_choices
 
         def async_update_listeners(self):
             pass

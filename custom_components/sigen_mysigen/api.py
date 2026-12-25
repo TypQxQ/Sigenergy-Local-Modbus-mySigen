@@ -408,10 +408,15 @@ def parse_custom_profiles(data: Any) -> dict[str, int]:
     ]
     names = [name for name, _profile_id in found]
     taken = {*OPERATING_MODE_NAMES, "unknown", "unavailable"}
-    return {
-        f"{name} ({profile_id})" if name in taken or names.count(name) > 1 else name: profile_id
-        for name, profile_id in found
-    }
+    profiles: dict[str, int] = {}
+    for name, profile_id in found:
+        label = name
+        if name in taken or names.count(name) > 1:
+            # Also different from every name as given, and from earlier labels.
+            while label in taken or label in names or label in profiles:
+                label = f"{label} ({profile_id})"
+        profiles[label] = profile_id
+    return profiles
 
 
 @dataclass(frozen=True)

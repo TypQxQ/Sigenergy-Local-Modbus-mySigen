@@ -49,6 +49,11 @@ class TestParsing(unittest.TestCase):
         # Names that could be mixed up get their ID added.
         self.assertEqual(api.parse_custom_profiles({"energyProfileItems": rows}), {
             "Winter": 31, "Same (5)": 5, "Same (6)": 6, "sigen_ai (7)": 7})
+        # A label made up here never hides a profile really called that.
+        rows = [{"name": "Same", "profileId": 5}, {"name": "Same", "profileId": 6},
+                {"name": "Same (5)", "profileId": 7}]
+        self.assertEqual(api.parse_custom_profiles({"energyProfileItems": rows}), {
+            "Same (5) (5)": 5, "Same (6)": 6, "Same (5)": 7})
         for bad in (None, {}, {"energyProfileItems": None}):
             self.assertEqual(api.parse_custom_profiles(bad), {})
 
@@ -240,7 +245,7 @@ class _Coordinator:
         self.published.append(value)
 
     publish_battery_export = publish_peak_shaving = publish_operating_mode
-    publish_grid_current_limit = publish_operating_mode
+    publish_grid_current_limit = publish_mode_choices = publish_operating_mode
 
     def note_rate_limit(self, err):
         return 30.0
@@ -309,10 +314,13 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(coordinator.session.writes, [])
 
     async def test_custom_profile_removed_in_the_app_or_remote_ems_sends_nothing(self):
-        coordinator = _Coordinator({"profiles": [{"Summer": 32}], "mode": [1]})
-        with self.assertRaisesRegex(control.CommandRefused, "no longer lists"):
-            await self._mode(coordinator, mode="Winter")
-        self.assertEqual(coordinator.session.writes, [])
+        # Removed, or the names were swapped since the list was read.
+        for listed in ({"Summer": 32}, {"Winter": 32, "Summer": 31}):
+            coordinator = _Coordinator({"profiles": [listed], "mode": [1]})
+            with self.assertRaisesRegex(control.CommandRefused, "changed or removed"):
+                await self._mode(coordinator, mode="Winter")
+            self.assertEqual(coordinator.session.writes, [])
+            self.assertEqual(coordinator.published[0].profiles, listed)
         coordinator = _Coordinator({"profiles": [{"Winter": 31}], "mode": [1]})
         with self.assertRaisesRegex(control.CommandRefused, "Remote EMS is active"):
             await self._mode(coordinator, mode="Winter", remote_ems="on")

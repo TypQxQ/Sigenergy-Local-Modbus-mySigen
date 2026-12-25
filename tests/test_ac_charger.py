@@ -168,7 +168,7 @@ class _AcCoordinator(_Coordinator):
         self.ac_grid_power = None
 
     def remember_ac_grid_power(self, power_kw):
-        self.ac_grid_power = power_kw
+        self.ac_grid_power = power_kw or self.ac_grid_power
 
     def publish_ac_charge_mode(self, value):
         self.published.append(value.raw)
@@ -250,6 +250,11 @@ class TestRules(unittest.IsolatedAsyncioTestCase):
         await control.async_set_ac_grid_charging(coordinator, enabled=True, sleep=_no_sleep)
         await control.async_set_ac_grid_charging(coordinator, enabled=False, sleep=_no_sleep)
         self.assertEqual(coordinator.session.writes, [("ac", on), ("ac", off)])
+        # The power set in the app since the last poll is the one kept.
+        coordinator = _AcCoordinator([{**on, "maxPowerFromGrid": 11.0}, off])
+        coordinator.ac_grid_power = 7.4
+        await control.async_set_ac_grid_charging(coordinator, enabled=False, sleep=_no_sleep)
+        self.assertEqual(coordinator.ac_grid_power, 11.0)
         coordinator = _AcCoordinator([{"chargeMode": 0}])
         with self.assertRaisesRegex(control.CommandRefused, "did not report"):
             await control.async_set_ac_grid_charging(coordinator, enabled=False, sleep=_no_sleep)
