@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/sigen_mysigen"
@@ -130,7 +131,7 @@ def _load_flow():
         },
         NumberSelectorMode=types.SimpleNamespace(BOX="box"),
         SelectSelectorMode=types.SimpleNamespace(DROPDOWN="dropdown"),
-        TextSelectorType=types.SimpleNamespace(PASSWORD="password", EMAIL="email"),
+        TextSelectorType=types.SimpleNamespace(PASSWORD="password", EMAIL="email", TEXT="text"),
     )
     _module(
         "homeassistant.loader",
@@ -138,7 +139,7 @@ def _load_flow():
     )
     package = _module(PACKAGE)
     package.__path__ = []
-    for name in ("const", "api"):
+    for name in ("const", "api", "sign_in"):
         spec = importlib.util.spec_from_file_location(
             f"{PACKAGE}.{name}", COMPONENT / f"{name}.py"
         )
@@ -251,6 +252,135 @@ class TestSetupSettings(unittest.TestCase):
                 const.CONF_ALLOW_GRID_DISCONNECT: False,
             }))
         self.assertEqual(caught.exception.reason, "already_configured")
+
+
+class TestEmailedCode(unittest.TestCase):
+    """The real sign-in check against a session that asks for a code."""
+
+    def setUp(self):
+        api = self.api = sys.modules[f"{PACKAGE}.api"]
+        test = self
+        self.sessions, self.saved, self.problem = [], [], None
+        self.answers = []
+
+        class Session:
+            def __init__(self, http, region, username, password, guard=None):
+                self.guard = guard
+                self.waiting_for_code = False
+                self.refresh_token = None
+                self.codes = []
+                test.sessions.append(self)
+
+            @property
+            def usable(self):
+                return self.waiting_for_code or self.refresh_token is not None
+
+            async def async_sign_in(self):
+                if self.refresh_token is None:
+                    self.waiting_for_code = True
+                    raise api.MySigenCodeRequired("secret")
+
+            async def async_submit_code(self, code):
+                self.codes.append(code)
+                if error := test.answers.pop(0):
+                    self.waiting_for_code = not getattr(error, "expired", False)
+                    raise error
+                self.waiting_for_code, self.refresh_token = False, "token"
+
+            async def async_override_status(self):
+                pass
+
+        class Saved:
+            def __init__(self, hass, plant):
+                self.plant = plant
+
+            async def async_save(self, *args):
+                test.saved.append((self.plant, *args))
+
+        async def link(*_args):
+            return test.problem
+
+        for name, value in (("MySigenSession", Session), ("SavedSignIn", Saved),
+                            ("async_link_problem", link)):
+            patcher = patch.object(config_flow, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _flow(self):
+        flow = _flow()
+        del flow._async_login_error
+        flow.hass = types.SimpleNamespace(data={})
+        return flow
+
+    def test_setup_asks_for_the_code_and_saves_the_sign_in_at_the_end(self):
+        flow = self._flow()
+        result = _run(flow.async_step_user(dict(ACCOUNT)))
+        self.assertEqual((result["step_id"], result["errors"]), ("code", {}))
+        self.answers = [self.api.MySigenCodeError("no", expired=False), None]
+        result = _run(flow.async_step_code({"code": "111111"}))
+        self.assertEqual((result["step_id"], result["errors"]), ("code", {"base": "invalid_code"}))
+        result = _run(flow.async_step_code({"code": " 123 456"}))
+        self.assertEqual(result["step_id"], "settings")
+        self.assertEqual(self.sessions[0].codes, ["111111", "123456"])
+        self.assertEqual((len(self.sessions), self.saved), (1, []))
+        result = _run(flow.async_step_settings({
+            const.CONF_SCAN_INTERVAL: 30, const.CONF_ALLOW_CONTROL: False,
+            const.CONF_ALLOW_GRID_DISCONNECT: False}))
+        # The sign-in goes to its own store, never into the entry.
+        self.assertEqual(result["data"], ACCOUNT)
+        self.assertEqual(self.saved, [("01PLANT", "eu", "ha@example.com", "token")])
+
+    def test_an_expired_code_goes_back_and_a_new_try_signs_in_anew(self):
+        flow = self._flow()
+        _run(flow.async_step_user(dict(ACCOUNT)))
+        self.answers = [self.api.MySigenCodeError("old", expired=True)]
+        result = _run(flow.async_step_code({"code": "1"}))
+        self.assertEqual((result["step_id"], result["errors"]), ("user", {"base": "code_expired"}))
+        self.assertNotIn("password", flow.suggested)
+        self.assertEqual(_run(flow.async_step_user(dict(ACCOUNT)))["step_id"], "code")
+        self.assertEqual(len(self.sessions), 2)
+
+    def test_the_wrong_plant_after_the_code_needs_no_second_code(self):
+        flow = self._flow()
+        _run(flow.async_step_user(dict(ACCOUNT)))
+        self.answers, self.problem = [None], "station_mismatch"
+        result = _run(flow.async_step_code({"code": "1"}))
+        self.assertEqual((result["step_id"], result["errors"]), ("user", {"base": "station_mismatch"}))
+        self.problem = None
+        self.assertEqual(_run(flow.async_step_user(dict(ACCOUNT)))["step_id"], "settings")
+        self.assertEqual(len(self.sessions), 1)
+
+    def test_sign_in_again_and_reconfigure_ask_for_the_code_too(self):
+        flow = self._flow()
+        flow._get_reauth_entry = lambda: types.SimpleNamespace(
+            entry_id="01ENTRY", data=dict(ACCOUNT), options={})
+        guard = self.api.SignInGuard(refusal=self.api.MySigenCodeRequired("sent", 300))
+        flow.hass.data = {const.DOMAIN: {"01ENTRY_sign_in": guard}}
+        self.assertEqual(
+            _run(flow.async_step_reauth_confirm({"password": "new"}))["step_id"], "code")
+        # The code emailed to the running connection can be used.
+        self.assertIs(self.sessions[0].guard.refusal, guard.refusal)
+        self.assertIsNot(self.sessions[0].guard, guard)
+        # When mySigen refuses it as too old, the next try gets a new one.
+        self.answers = [self.api.MySigenCodeError("old", expired=True), None]
+        result = _run(flow.async_step_code({"code": "1"}))
+        self.assertEqual(result["step_id"], "reauth_confirm")
+        _run(flow.async_step_reauth_confirm({"password": "new"}))
+        self.assertIsNone(self.sessions[1].guard)
+        result = _run(flow.async_step_code({"code": "2"}))
+        self.assertEqual(result["data_updates"], {"password": "new"})
+        self.assertEqual(len(self.saved), 1)
+
+        flow = self._flow()
+        flow.reconfigure_entry = types.SimpleNamespace(data=dict(ACCOUNT), options={})
+        form = {"username": "other@example.com", const.CONF_SCAN_INTERVAL: 45,
+                const.CONF_ALLOW_CONTROL: True, const.CONF_ALLOW_GRID_DISCONNECT: False}
+        self.assertEqual(_run(flow.async_step_reconfigure(form))["step_id"], "code")
+        self.answers = [None]
+        result = _run(flow.async_step_code({"code": "1"}))
+        self.assertEqual(result["data_updates"]["username"], "other@example.com")
+        self.assertEqual(result["options"][const.CONF_SCAN_INTERVAL], 45)
+        self.assertEqual(self.saved[-1], ("01PLANT", "eu", "other@example.com", "token"))
 
 
 class TestReconfigureSettings(unittest.TestCase):

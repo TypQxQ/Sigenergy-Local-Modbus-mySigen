@@ -9,8 +9,11 @@ Never log request bodies, response bodies, credentials or tokens.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+import copy
+from dataclasses import dataclass, field as dataclass_field, replace
 from datetime import datetime, timezone
 import logging
 import re
@@ -42,24 +45,28 @@ CONTROL_MODES: tuple[str, ...] = (
     "hold_battery", "charging", "discharging", "self_consumption",
 )
 # Operating modes that may be chosen from Home Assistant, by the code mySigen
-# uses. Remote EMS (7) belongs to the Modbus integration and custom profiles
-# (9) are left to the app.
+# uses. Remote EMS (7) belongs to the Modbus integration. The owner's custom
+# profiles all have code 9 and are told apart by their profile ID.
 OPERATING_MODES: dict[str, int] = {
     "sigen_ai": 1,
     "max_self_consumption": 0,
     "time_of_use": 2,
     "fully_fed_to_grid": 5,
 }
+CUSTOM_PROFILE_MODE = 9
 # Every operating mode mySigen reports, by the app's names for them. Only
-# OPERATING_MODES can be chosen; the others are shown as they are.
+# OPERATING_MODES can be chosen by these names; the others are shown as they
+# are, a custom profile by its own name when mySigen lists it.
 OPERATING_MODE_NAMES: dict[str, int] = {
     **OPERATING_MODES,
     "force_charge": 3,
     "vpp": 6,
     "remote_ems": 7,
     "nbi": 8,
-    "custom_profile": 9,
+    "custom_profile": CUSTOM_PROFILE_MODE,
 }
+# The highest power of Sigenergy's AC chargers.
+MAX_AC_GRID_POWER_KW = 22.0
 MAX_PEAK_SHAVING_KW = 100.0
 # Modes where a power limit applies.
 POWER_MODES: tuple[str, ...] = ("charging", "discharging")
@@ -113,6 +120,12 @@ _AC_MODE_PATH = "device/charge/mode/ac"
 _AC_SUPPORT_PATH = "device/charge/mode/support/mode"
 _AC_LIVE_PATH = "device/acevse/charge/realtime"
 _DC_V2X_PATH = "device/station-v2x/select"
+# The station's energy profile, which holds who gets surplus solar first. The
+# paths, codes and the form of the write follow sigenergy2mqtt (MIT License,
+# https://github.com/seud0nym/sigenergy2mqtt). The write replaces the whole
+# profile, export and import limits included.
+_PROFILE_PATH = "device/energy-profile/setting/{station_id}"
+_PROFILE_WRITE_PATH = "device/energy-profile/setting"
 _DC_V2X_WRITE_PATH = "device/station-v2x/open-close"
 # The levels the mySigen app allows on its charger pages, for the station; it
 # limits the battery boost cut-off of both chargers to this range.
@@ -200,6 +213,20 @@ _CLIENT_AUTH = "Basic " + base64.b64encode(
 _PASSWORD_KEY = b"sigensigensigenp"
 _REQUEST_TIMEOUT = 20
 _TOKEN_MARGIN = 60
+# mySigen dropped the session: 401, or 424 with code 1 "user credentials
+# expired", as psi70y's Sig-Smart-Port-Control (MIT) found.
+_SIGNED_OUT = (401, 424)
+# Token answers about the emailed code, as diarmaidlindsay/sigenwatch (MIT)
+# saw them in December 2026.
+_CODE_REQUIRED = ("2001", "11005")
+_CODE_EXPIRED = ("2002", "2003", "2004")
+_CODE_RATE_LIMITED = "2005"
+# After signing in again because the session was dropped, wait this long before
+# doing it once more, then twice as long each time, so that repeated sign-ins
+# can't lock the account. An hour without a drop starts over.
+_SIGN_IN_WAIT = 60.0
+_SIGN_IN_WAIT_MAX = 600.0
+_SIGN_IN_CALM = 3600.0
 _SUCCESS_CODES = (0, "0", None)
 _RATE_LIMIT_CODES = (429, "429")
 
@@ -210,6 +237,38 @@ class MySigenError(Exception):
 
 class MySigenAuthError(MySigenError):
     """The service answered and refused these credentials."""
+
+    def __init__(self, message: str = "", code: str | None = None) -> None:
+        super().__init__(message)
+        # mySigen's own code for the refusal, where it gave one.
+        self.code = code
+
+
+class MySigenCodeRequired(MySigenAuthError):
+    """The password was right; mySigen wants the code it emailed."""
+
+    def __init__(self, challenge_id: str, lifetime: float = 0.0) -> None:
+        super().__init__("mySigen asks for an emailed code")
+        # Part of the sign-in, so not in the message.
+        self.challenge_id = challenge_id
+        self.expires_at = time.monotonic() + lifetime
+
+
+class MySigenCodeError(MySigenAuthError):
+    """The emailed code was refused."""
+
+    def __init__(self, message: str, *, expired: bool) -> None:
+        super().__init__(message)
+        # True when only a new sign-in, with a new code, can help.
+        self.expired = expired
+
+
+class _SessionDropped(MySigenAuthError):
+    """mySigen answered a request as signed out."""
+
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class MySigenPermissionError(MySigenError):
@@ -383,8 +442,55 @@ def parse_available_modes(data: Any) -> frozenset[int]:
     )
 
 
-def parse_operating_mode(data: Any) -> int | None:
-    return _int_or_none(data.get("currentMode")) if isinstance(data, dict) else None
+def parse_custom_profiles(data: Any) -> dict[str, int]:
+    """The owner's custom profiles from the app: name -> profile ID.
+
+    A name used twice, or one that means something else in the operating mode
+    dropdown, gets its ID added, so every profile can be told apart.
+    """
+    rows = data.get("energyProfileItems") if isinstance(data, dict) else None
+    found = [
+        (name, profile_id) for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, dict) and (name := _text(row.get("name"))) is not None
+        and (profile_id := _int_or_none(row.get("profileId"))) is not None and profile_id >= 0
+    ]
+    names = [name for name, _profile_id in found]
+    taken = {*OPERATING_MODE_NAMES, "unknown", "unavailable"}
+    profiles: dict[str, int] = {}
+    for name, profile_id in found:
+        label = name
+        if name in taken or names.count(name) > 1:
+            # Also different from every name as given, and from earlier labels.
+            while label in taken or label in names or label in profiles:
+                label = f"{label} ({profile_id})"
+        profiles[label] = profile_id
+    return profiles
+
+
+@dataclass(frozen=True)
+class ModeChoices:
+    """What the plant can be set to: the app's modes and the custom profiles."""
+
+    codes: frozenset[int]
+    profiles: dict[str, int]
+
+
+@dataclass(frozen=True)
+class CurrentMode:
+    """The operating mode in use, and which custom profile when it is one."""
+
+    code: int
+    profile_id: int | None = None
+
+
+def parse_current_mode(data: Any) -> CurrentMode | None:
+    code = _int_or_none(data.get("currentMode")) if isinstance(data, dict) else None
+    if code is None:
+        return None
+    return CurrentMode(
+        code,
+        _int_or_none(data.get("currentProfileId")) if code == CUSTOM_PROFILE_MODE else None,
+    )
 
 
 @dataclass(frozen=True)
@@ -451,6 +557,15 @@ class PeakShaving:
         return _float_or_none(self.slots[0].get("peakPower"))
 
     @property
+    def single_limit_problem(self) -> str | None:
+        """Why there is no single limit to show, or None when there is one."""
+        if not self.slots:
+            return "no_time_slot"
+        if len(self.slots) > 1:
+            return "several_time_slots"
+        return "limit_not_reported" if self.single_limit is None else None
+
+    @property
     def reserved_soc(self) -> float | None:
         """The battery level kept for peak shaving, in %, as the app shows it."""
         return _float_or_none(self.raw.get("shavingSOC"))
@@ -477,6 +592,9 @@ class PeakShaving:
 
     def with_enabled(self, enabled: bool) -> dict[str, Any]:
         return {**self.raw, "controlMode": 1 if enabled else 0}
+
+    def with_reserved_soc(self, level: int) -> dict[str, Any]:
+        return {**self.raw, "shavingSOC": float(level)}
 
     def with_limit(self, limit_kw: float) -> dict[str, Any]:
         rows = list(self.raw["settingList"])
@@ -611,15 +729,16 @@ class _ChargerSettings:
             return None
         return level if 0 <= level <= 100 else None
 
+    def _as_given(self, name: str, value: bool) -> bool | int:
+        """A switch in the form mySigen gave it: true/false or 1/0."""
+        given = self.raw.get(name)
+        return int(value) if isinstance(given, int) and not isinstance(given, bool) else value
+
     def _set_boost(
         self, body: dict[str, Any], boost: bool | None, boost_cutoff: int | None
     ) -> None:
         if boost is not None:
-            # In the form mySigen gave it.
-            body["enableFromPack"] = (
-                int(boost) if isinstance(self.raw.get("enableFromPack"), int)
-                and not isinstance(self.raw.get("enableFromPack"), bool) else boost
-            )
+            body["enableFromPack"] = self._as_given("enableFromPack", boost)
         if boost_cutoff is not None:
             body["cutoffSocFromPack"] = float(boost_cutoff)
 
@@ -680,6 +799,110 @@ def parse_dc_charge_mode(data: Any) -> DcChargeMode | None:
     return DcChargeMode(dict(data))
 
 
+# Who gets surplus solar first -> its device code in the energy profile.
+SOLAR_PRIORITIES = {"dc_charger": 5, "battery": 4}
+
+
+@dataclass(frozen=True)
+class SolarPriority:
+    """The energy profile, of which only the surplus solar order is used.
+
+    `raw` is the whole profile, because a change has to send all of it back.
+    """
+
+    raw: dict[str, Any] = dataclass_field(repr=False)
+
+    @property
+    def entries(self) -> list[dict[str, Any]]:
+        """The Sigenergy devices sharing surplus solar, first served first."""
+        entries = [
+            entry for entry in self.raw["pvPriority"]
+            if isinstance(entry, dict) and _int_or_none(entry.get("loadsType")) == 1
+            and _int_or_none(entry.get("sgDeviceType")) is not None
+            and _float_or_none(entry.get("priority")) is not None
+        ]
+        return sorted(entries, key=lambda entry: -float(entry["priority"]))
+
+    @property
+    def order(self) -> list[int]:
+        """The device codes, first served first."""
+        return [int(entry["sgDeviceType"]) for entry in self.entries]
+
+    @property
+    def _others(self) -> list[Any]:
+        """The entries that are not shown here, such as smart loads."""
+        own = self.entries
+        return [entry for entry in self.raw["pvPriority"] if entry not in own]
+
+    @property
+    def first(self) -> str | None:
+        """Which of the DC charger and the battery comes before the other.
+
+        None unless the order holds each of them once, every Sigenergy device
+        in it could be read and no two share a place: a change sends them all
+        with a place each.
+        """
+        if any(
+            isinstance(entry, dict) and _int_or_none(entry.get("loadsType")) == 1
+            for entry in self._others
+        ):
+            return None
+        order = self.order
+        if len({float(entry["priority"]) for entry in self.entries}) != len(order):
+            return None
+        if any(order.count(code) != 1 for code in SOLAR_PRIORITIES.values()):
+            return None
+        return min(SOLAR_PRIORITIES, key=lambda name: order.index(SOLAR_PRIORITIES[name]))
+
+    def body(self, first: str) -> dict[str, Any]:
+        """The whole profile with the charger and battery in the asked order.
+
+        Only those two trade places. The rest goes back as read, in the form
+        the app sends: without the other loads' entries, which mySigen keeps,
+        and without a preheating mode.
+        """
+        entries = self.entries
+        # The numbers stay as read: they also place the entries left out here.
+        places = [entry["priority"] for entry in entries]
+        if self.first != first:
+            one, two = (self.order.index(code) for code in SOLAR_PRIORITIES.values())
+            entries[one], entries[two] = entries[two], entries[one]
+        body = copy.deepcopy(self.raw)
+        body.pop("isIndustry", None)
+        body["pvPriority"] = [
+            {
+                "loadsType": 1,
+                "sgDeviceType": int(entry["sgDeviceType"]),
+                "smartLoadsPath": entry.get("smartLoadsPath"),
+                "priority": place,
+            }
+            for entry, place in zip(entries, places, strict=True)
+        ]
+        if isinstance(body.get("packPreheatingInfoVO"), dict):
+            body["packPreheatingInfoVO"]["preheatingMode"] = None
+        return body
+
+    def _around_the_two(self) -> tuple[Any, ...]:
+        """The list without which of the charger and battery holds which place."""
+        two = set(SOLAR_PRIORITIES.values())
+        paths = {int(e["sgDeviceType"]): e.get("smartLoadsPath") for e in self.entries}
+        return [None if code in two else code for code in self.order], paths, self._others
+
+    def also_changed(self, before: SolarPriority) -> list[str]:
+        """Names of the profile's other settings that differ from `before`."""
+        names = (self.raw.keys() | before.raw.keys()) - {"pvPriority"}
+        changed = sorted(name for name in names if self.raw.get(name) != before.raw.get(name))
+        if self._around_the_two() != before._around_the_two():
+            changed.append("pvPriority")
+        return changed
+
+
+def parse_solar_priority(data: Any) -> SolarPriority | None:
+    if not isinstance(data, dict) or not isinstance(data.get("pvPriority"), list):
+        return None
+    return SolarPriority(dict(data))
+
+
 @dataclass(frozen=True)
 class DcChargeSetting:
     """Charging power allowed and the vehicle level charging stops at."""
@@ -723,21 +946,44 @@ _AC_MODE_FIELDS = (
 
 @dataclass(frozen=True)
 class AcChargeMode(_ChargerSettings):
-    """The AC charger's mode and battery boost, from `device/charge/mode/ac`."""
+    """The AC charger's mode, battery boost and grid charging settings.
+
+    From `device/charge/mode/ac`. Grid charging was mapped by psi70y's
+    Sig-Smart-Port-Control (MIT) on an EVAC 22: switching it on is ignored
+    without a power above 0 in the same request, and off sets the power to 0.
+    """
 
     @property
     def mode(self) -> str | None:
         code = _int_or_none(self.raw.get("chargeMode"))
         return next((name for name, value in AC_CHARGE_MODES.items() if value == code), None)
 
+    @property
+    def grid_charging(self) -> bool | None:
+        """Whether the car may be charged from the grid."""
+        return _flag(self.raw.get("enableFromGrid"))
+
+    @property
+    def grid_power(self) -> float | None:
+        """The most grid power for the car, in kW; None while there is none."""
+        power = _float_or_none(self.raw.get("maxPowerFromGrid"))
+        return power if power is not None and 0 < power < float("inf") else None
+
     def body(
         self,
         mode: str | None = None,
         boost: bool | None = None,
         boost_cutoff: int | None = None,
+        grid_power: float | None = None,
     ) -> dict[str, Any]:
-        """A change: the settings as read, one of them changed."""
+        """A change: the settings as read, one of them changed.
+
+        `grid_power` in kW also switches grid charging on; 0 switches it off.
+        """
         body = {key: self.raw[key] for key in _AC_MODE_FIELDS if key in self.raw}
+        if grid_power is not None:
+            body["enableFromGrid"] = self._as_given("enableFromGrid", grid_power > 0)
+            body["maxPowerFromGrid"] = round(float(grid_power), 1)
         if mode is not None:
             body["chargeMode"] = AC_CHARGE_MODES[mode]
         self._set_boost(body, boost, boost_cutoff)
@@ -1439,6 +1685,22 @@ def parse_override(data: Any) -> OverrideStatus:
     return OverrideStatus(enabled, mode, ends_at, explicit)
 
 
+def _challenge(data: Any) -> tuple[str, float] | None:
+    """The id that ties an emailed code to its sign-in, and its seconds left."""
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("challenge"), dict):
+        data = data["challenge"]
+    challenge_id = str(data.get("challenge_id") or data.get("challengeId") or "")
+    if not challenge_id:
+        return None
+    try:
+        lifetime = float(data.get("expires_in") or data.get("expiresIn") or 0)
+    except (TypeError, ValueError):
+        lifetime = 0.0
+    return challenge_id, lifetime
+
+
 async def _async_request_token(
     session: aiohttp.ClientSession, region: str, form: dict[str, str]
 ) -> dict[str, Any]:
@@ -1462,10 +1724,13 @@ async def _async_request_token(
     except (aiohttp.ClientError, TimeoutError) as err:
         raise MySigenConnectionError(type(err).__name__) from err
 
-    if status == 429:
+    code = str(payload.get("code")) if isinstance(payload, dict) else None
+    if code in _CODE_REQUIRED and (challenge := _challenge(payload.get("data"))):
+        raise MySigenCodeRequired(*challenge)
+    if status == 429 or code == _CODE_RATE_LIMITED:
         raise MySigenRateLimitError(retry_after)
     if status in (400, 401, 403):
-        raise MySigenAuthError(f"HTTP {status}")
+        raise MySigenAuthError(f"HTTP {status}", code)
     if status != 200 or not isinstance(payload, dict):
         raise MySigenConnectionError(f"HTTP {status}", status)
 
@@ -1477,26 +1742,42 @@ async def _async_request_token(
     # A well-formed answer without a token, for example code 11003
     # "authentication failed". Log the code only, never the body.
     _LOGGER.debug("mySigen token request refused with code %s", payload.get("code"))
-    raise MySigenAuthError(f"code {payload.get('code')}")
+    raise MySigenAuthError(f"code {payload.get('code')}", code)
 
 
-async def async_validate_login(
-    session: aiohttp.ClientSession, region: str, username: str, password: str
-) -> None:
-    """Log in once and discard the result.
+@dataclass
+class SignInGuard:
+    """Refused password sign-ins, kept while Home Assistant runs.
 
-    Raises MySigenAuthError for refused credentials and
-    MySigenConnectionError for everything else that prevents a login.
+    Shared by the setup attempts of one connection, so that a retried setup
+    doesn't start over and send the password again.
     """
-    await _async_request_token(session, region, {
-        "username": username,
-        "password": encrypt_password(password),
-        "grant_type": "password",
-    })
+
+    account: int | None = dataclass_field(default=None, repr=False)
+    refusals: int = 0
+    refused_at: float = float("-inf")
+    refusal: MySigenAuthError | MySigenConnectionError | None = None
+
+    def clear(self) -> None:
+        self.refusals, self.refusal = 0, None
+
+    def with_valid_code(self) -> SignInGuard | None:
+        """A copy for the sign-in form while the emailed code still works.
+
+        A copy, so that another password typed there leaves this one alone.
+        """
+        refusal = self.refusal
+        if isinstance(refusal, MySigenCodeRequired) and time.monotonic() < refusal.expires_at:
+            return replace(self)
+        return None
 
 
 class MySigenSession:
-    """One signed-in account. Tokens are kept in memory only."""
+    """One signed-in account.
+
+    `save` is given each new refresh token, so that a restart can sign in
+    without the password. `guard` keeps refused sign-ins between sessions.
+    """
 
     def __init__(
         self,
@@ -1505,6 +1786,8 @@ class MySigenSession:
         username: str,
         password: str,
         write_session: aiohttp.ClientSession | None = None,
+        guard: SignInGuard | None = None,
+        save: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._session = session
         # Changes go through a session built with single_send_trace_config().
@@ -1516,6 +1799,25 @@ class MySigenSession:
         self._access_token: str | None = None
         self._refresh_token: str | None = None
         self._expires_at = 0.0
+        # One sign-in at a time, so requests that fail together share it.
+        self._sign_in_lock = asyncio.Lock()
+        # Sign-ins in a row because the session was dropped, and the last one.
+        self._drops = 0
+        self._dropped_at = float("-inf")
+        # True after a sign-in for a drop, until a read works with its token.
+        self._unproven = False
+        self._guard = guard if guard is not None else SignInGuard()
+        account = hash((region, username, password))
+        if self._guard.account != account:
+            # Another account or password: earlier refusals say nothing.
+            self._guard.clear()
+            self._guard.account = account
+        # How the account last signed in, for diagnostics: "saved" with a
+        # refresh token from before the restart, then "refresh", "password"
+        # or "code".
+        self.signed_in_with: str | None = None
+        self._save = save
+        self._saved_token: str | None = None
         self._station_id: str | None = None
         # DC chargers mySigen lists for the station, read with the station id.
         self.dc_serials: tuple[str, ...] = ()
@@ -1531,42 +1833,174 @@ class MySigenSession:
         self.device_kinds: dict[str, int] = {}
         self._logged_keys = False
 
-    def _store(self, tokens: dict[str, Any]) -> None:
+    @property
+    def refresh_token(self) -> str | None:
+        """Signs in without the password. As secret as the password."""
+        return self._refresh_token
+
+    @property
+    def usable(self) -> bool:
+        """Signed in, or waiting for the emailed code."""
+        return self._access_token is not None or self.waiting_for_code
+
+    @property
+    def waiting_for_code(self) -> bool:
+        """True from mySigen asking for an emailed code until it's accepted."""
+        return isinstance(self._guard.refusal, MySigenCodeRequired)
+
+    def restore(self, refresh_token: str | None) -> None:
+        """Continue a sign-in saved earlier."""
+        self._refresh_token = self._saved_token = refresh_token
+
+    async def _async_store(
+        self, tokens: dict[str, Any], previous: str | None = None
+    ) -> None:
+        """Use new tokens. `previous` stays when no new refresh token came."""
+        self._guard.clear()
         self._access_token = str(tokens["access_token"])
-        self._refresh_token = str(tokens.get("refresh_token") or "") or None
+        self._refresh_token = str(tokens.get("refresh_token") or "") or previous
         try:
             lifetime = int(tokens.get("expires_in") or 0)
         except (TypeError, ValueError):
             lifetime = 0
         self._expires_at = time.monotonic() + max(0, lifetime - _TOKEN_MARGIN)
+        if self._save and self._refresh_token and self._refresh_token != self._saved_token:
+            self._saved_token = self._refresh_token
+            await self._save(self._refresh_token)
+
+    async def async_sign_in(self) -> None:
+        """Sign in without reading anything."""
+        async with self._sign_in_lock:
+            await self._async_ensure_token()
+
+    async def async_submit_code(self, code: str) -> None:
+        """Finish a sign-in with the code mySigen emailed.
+
+        The fields come from diarmaidlindsay/sigenwatch, where they worked.
+        That project also sends a device id, the same as in its password
+        request. The add-on's password request has none, because another
+        project (psi70y's) saw that form refused, so none is sent here.
+        Not tried with a real code yet.
+        """
+        async with self._sign_in_lock:
+            challenge = self._guard.refusal
+            if not isinstance(challenge, MySigenCodeRequired):
+                raise MySigenCodeError("no sign-in waits for a code", expired=True)
+            try:
+                tokens = await _async_request_token(self._session, self._region, {
+                    "grant_type": "login_mfa",
+                    "challenge_id": challenge.challenge_id,
+                    "verification_code": code,
+                })
+            except MySigenCodeRequired as err:
+                # A new code was sent instead.
+                self._guard.refusal = err
+                raise MySigenCodeError("another code was sent", expired=False) from None
+            except MySigenAuthError as err:
+                expired = err.code in _CODE_EXPIRED
+                if expired:
+                    self._guard.clear()
+                raise MySigenCodeError(str(err), expired=expired) from err
+            self.signed_in_with = "code"
+            await self._async_store(tokens)
 
     async def _async_login(self) -> None:
-        self._store(await _async_request_token(self._session, self._region, {
-            "username": self._username,
-            "password": encrypt_password(self._password),
-            "grant_type": "password",
-        }))
+        """Sign in with the password, with a growing wait after refusals.
+
+        Every read comes here while there is no valid token, and repeated
+        refused passwords could lock the account. Once mySigen has asked for
+        a code the password isn't sent again: each time emails another code.
+        """
+        guard = self._guard
+        if guard.refusal and (
+            self.waiting_for_code
+            or time.monotonic() - guard.refused_at < read_retry_wait(
+                guard.refusals, start=_SIGN_IN_WAIT, longest=_SIGN_IN_WAIT_MAX
+            )
+        ):
+            raise guard.refusal.with_traceback(None)
+        try:
+            tokens = await _async_request_token(self._session, self._region, {
+                "username": self._username,
+                "password": encrypt_password(self._password),
+                "grant_type": "password",
+            })
+        except (MySigenAuthError, MySigenConnectionError) as err:
+            # Without a status mySigen never answered, so it's tried again
+            # as soon as the network is back.
+            if isinstance(err, MySigenAuthError) or err.status is not None:
+                guard.refusals += 1
+                guard.refused_at = time.monotonic()
+                guard.refusal = err
+            raise
+        self.signed_in_with = "password"
+        await self._async_store(tokens)
 
     async def _async_ensure_token(self) -> None:
         if self._access_token and time.monotonic() < self._expires_at:
             return
         if self._refresh_token:
             try:
-                self._store(await _async_request_token(self._session, self._region, {
+                tokens = await _async_request_token(self._session, self._region, {
                     "grant_type": "refresh_token",
                     "refresh_token": self._refresh_token,
-                }))
-                return
+                })
             except MySigenAuthError:
                 # The refresh token is spent. Fall back to the password.
                 self._refresh_token = None
+            except MySigenConnectionError as err:
+                if err.status not in _SIGNED_OUT:
+                    raise
+                self._refresh_token = None
+            else:
+                self.signed_in_with = "refresh" if self._access_token else "saved"
+                await self._async_store(tokens, self._refresh_token)
+                return
         await self._async_login()
+
+    async def _async_replace_token(self, dropped: str | None) -> bool:
+        """Sign in again after `dropped` was refused; False while waiting.
+
+        The token stays in place while waiting: one read that is always
+        answered this way must not stop the others.
+        """
+        async with self._sign_in_lock:
+            if self._access_token != dropped:
+                # Another request has already signed in again.
+                return True
+            now = time.monotonic()
+            quiet = now - self._dropped_at
+            if self._drops and quiet >= _SIGN_IN_CALM:
+                self._drops = 0
+            if self._drops and quiet < read_retry_wait(
+                self._drops, start=_SIGN_IN_WAIT, longest=_SIGN_IN_WAIT_MAX
+            ):
+                return False
+            self._drops += 1
+            self._dropped_at = now
+            if self._unproven:
+                # No read worked after the last sign-in, so use the password.
+                # Otherwise only some reads are refused: the password would
+                # not help, and it can cost the user an emailed code.
+                self._refresh_token = None
+            expires_at, self._expires_at = self._expires_at, 0.0
+            try:
+                await self._async_ensure_token()
+            except MySigenError:
+                # Keep the refused token, so the next read waits as well
+                # instead of signing in at once.
+                self._expires_at = expires_at
+                raise
+            self._unproven = True
+            return True
 
     async def _async_get_once(
         self,
         path: str,
         params: dict[str, str] | None,
         headers: dict[str, str] | None = None,
+        *,
+        token: str | None,
     ) -> Any:
         try:
             async with self._session.request(
@@ -1575,7 +2009,7 @@ class MySigenSession:
                 params=params,
                 headers={
                     **(headers or {}),
-                    "Authorization": f"Bearer {self._access_token}",
+                    "Authorization": f"Bearer {token}",
                     "Content-Type": "application/json",
                 },
                 timeout=aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT),
@@ -1593,14 +2027,17 @@ class MySigenSession:
         if status == 429 or code in _RATE_LIMIT_CODES:
             raise MySigenRateLimitError(retry_after)
         detail = f"HTTP {status}, code {code}"
-        if status == 401 or code in (401, "401"):
-            raise MySigenAuthError(detail)
+        for signed_out in _SIGNED_OUT:
+            if status == signed_out or code in (signed_out, str(signed_out)):
+                raise _SessionDropped(detail, signed_out)
         if status == 403 or code in (403, "403"):
             raise MySigenPermissionError(detail)
         if status >= 400 or not isinstance(payload, dict):
             raise MySigenConnectionError(f"HTTP {status}", status)
         if code not in _SUCCESS_CODES:
             raise MySigenConnectionError(f"code {code}", status)
+        if token == self._access_token:
+            self._unproven = False
         return payload.get("data")
 
     async def _async_get(
@@ -1616,13 +2053,28 @@ class MySigenSession:
         the account was refused.
         """
         try:
-            await self._async_ensure_token()
-            try:
-                return await self._async_get_once(path, params, headers)
-            except MySigenAuthError:
-                self._access_token = None
+            async with self._sign_in_lock:
                 await self._async_ensure_token()
-                return await self._async_get_once(path, params, headers)
+                token = self._access_token
+            try:
+                return await self._async_get_once(path, params, headers, token=token)
+            except _SessionDropped as err:
+                if not await self._async_replace_token(token):
+                    raise MySigenConnectionError(
+                        f"{what}: signed out by mySigen ({err}); waiting before "
+                        "signing in again", err.status,
+                    ) from err
+            try:
+                return await self._async_get_once(
+                    path, params, headers, token=self._access_token
+                )
+            except _SessionDropped as err:
+                if err.status == 401:
+                    raise MySigenAuthError(str(err)) from err
+                # 424 has other causes too, so it doesn't mean a wrong password.
+                raise MySigenConnectionError(f"{what}: {err}", err.status) from err
+        except MySigenCodeRequired:
+            raise
         except (MySigenAuthError, MySigenPermissionError) as err:
             raise type(err)(f"{what}: {err}") from err
 
@@ -1688,7 +2140,7 @@ class MySigenSession:
         )
 
     async def async_set_ac_charge_mode(self, body: dict[str, Any]) -> None:
-        """Change the AC charger's mode or battery boost. Sent once."""
+        """Change the AC charger's mode, battery boost or grid charging. Sent once."""
         if self.ac_serial is None:
             raise MySigenRejectedError("set AC charging mode: not sent, no AC charger")
         await self._async_put("set AC charging mode", _AC_MODE_PATH, {
@@ -1724,6 +2176,18 @@ class MySigenSession:
 
     async def async_v2x_enabled(self) -> bool | None:
         return parse_v2x_enabled(await self._async_dc_get("vehicle discharging", _DC_V2X_PATH))
+
+    async def async_solar_priority(self) -> SolarPriority | None:
+        """The energy profile with the order in which surplus solar is shared."""
+        return parse_solar_priority(
+            await self._async_station_get("solar priority", _PROFILE_PATH)
+        )
+
+    async def async_set_solar_priority(self, current: SolarPriority, first: str) -> None:
+        """Send the whole profile back with a new order. Sent once."""
+        await self._async_put("set solar priority", _PROFILE_WRITE_PATH, {
+            **current.body(first), "stationId": await self._async_station_number(),
+        })
 
     async def async_soc_range(self) -> tuple[int, int] | None:
         return parse_soc_range(await self._async_get(
@@ -1840,7 +2304,8 @@ class MySigenSession:
         if self._write_session is None or self._write_session.closed:
             raise MySigenRejectedError(f"{what}: not sent, no single-send connection")
         try:
-            await self._async_ensure_token()
+            async with self._sign_in_lock:
+                await self._async_ensure_token()
         except MySigenConnectionError as err:
             raise MySigenRejectedError(f"{what}: not sent, {err}") from err
         try:
@@ -1875,7 +2340,8 @@ class MySigenSession:
         if status == 429 or code in _RATE_LIMIT_CODES:
             raise MySigenRateLimitError(retry_after)
         detail = f"{what}: HTTP {status}, code {code}"
-        if status == 401 or code in (401, "401"):
+        if status in _SIGNED_OUT or code in (401, "401", 424, "424"):
+            # Not applied. The next read signs in again.
             raise MySigenAuthError(detail)
         if status == 403 or code in (403, "403"):
             raise MySigenPermissionError(detail)
@@ -1935,13 +2401,14 @@ class MySigenSession:
             what, path.format(station_id=await self.async_station_id())
         )
 
-    async def async_available_modes(self) -> frozenset[int]:
-        """The operating mode codes the plant offers."""
-        return parse_available_modes(await self._async_station_get("modes", _MODES_PATH))
+    async def async_mode_choices(self) -> ModeChoices:
+        """The operating modes the plant offers and the owner's custom profiles."""
+        data = await self._async_station_get("modes", _MODES_PATH)
+        return ModeChoices(parse_available_modes(data), parse_custom_profiles(data))
 
-    async def async_operating_mode(self) -> int | None:
-        """The operating mode code in use."""
-        return parse_operating_mode(
+    async def async_current_mode(self) -> CurrentMode | None:
+        """The operating mode in use."""
+        return parse_current_mode(
             await self._async_station_get("operating mode", _MODE_PATH)
         )
 
@@ -1955,16 +2422,18 @@ class MySigenSession:
             await self._async_station_get("peak shaving", _PEAK_PATH)
         )
 
-    async def async_set_operating_mode(self, code: int) -> None:
-        """Choose the operating mode. Sent once."""
-        if code not in OPERATING_MODES.values():
-            raise ValueError(f"Operating mode {code!r} is not available for control")
+    async def async_set_operating_mode(self, mode: CurrentMode) -> None:
+        """Choose an operating mode or a custom profile. Sent once."""
+        if mode.code not in OPERATING_MODES.values() and not (
+            mode.code == CUSTOM_PROFILE_MODE and mode.profile_id is not None
+        ):
+            raise ValueError(f"Operating mode {mode!r} is not available for control")
         # The two reference clients name this field differently; both are sent.
         await self._async_put("set operating mode", _MODE_WRITE_PATH, {
             "stationId": await self._async_station_number(),
-            "operationMode": code,
-            "workingMode": code,
-            "profileId": -1,
+            "operationMode": mode.code,
+            "workingMode": mode.code,
+            "profileId": -1 if mode.profile_id is None else mode.profile_id,
         })
 
     async def async_set_battery_export(self, current: BatteryExport, allowed: bool) -> None:

@@ -13,6 +13,7 @@ from .const import CONF_PLANT_ENTRY_ID
 from .api import OPERATING_MODES, SmartLoad
 from .control import (
     async_set_ac_battery_boost,
+    async_set_ac_grid_charging,
     async_set_battery_export,
     async_set_dc_battery_boost,
     async_set_off_grid,
@@ -44,7 +45,10 @@ async def async_setup_entry(
             AllowDcBatteryBoost(coordinator, "dc_charger_allow_battery_boost"),
         ]
     if coordinator.has_ac_charger:
-        entities.append(AllowAcBatteryBoost(coordinator, "ac_charger_allow_battery_boost"))
+        entities += [
+            AllowAcBatteryBoost(coordinator, "ac_charger_allow_battery_boost"),
+            AllowAcGridCharging(coordinator, "ac_charger_allow_grid_charging"),
+        ]
     settings = coordinator.ai_settings
     if settings is None or settings.vacation_shown:
         # Unknown after a failed read: shown as unavailable until read.
@@ -56,11 +60,9 @@ async def async_setup_entry(
 class BatteryExport(MySigenEntity, SwitchEntity):
     """On: the battery may send energy to the grid. Off: only solar is exported."""
 
+    # Without a value it shows unknown instead of unavailable: Home Assistant
+    # hides the attributes of an unavailable entity, and they hold the reason.
     _attr_entity_registry_enabled_default = False
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.battery_export is not None
 
     @property
     def is_on(self) -> bool | None:
@@ -72,7 +74,9 @@ class BatteryExport(MySigenEntity, SwitchEntity):
         # Whether export is allowed right now; an installer setting can
         # override the owner's.
         export = self.coordinator.battery_export
-        return {"in_effect": export.allowed_in_effect} if export is not None else None
+        if export is None:
+            return {"unknown_reason": self.coordinator.missing_reason("battery_export")}
+        return {"in_effect": export.allowed_in_effect}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await async_run_setting(
@@ -225,6 +229,33 @@ class AllowAcBatteryBoost(MySigenEntity, SwitchEntity):
     async def _async_set(self, enabled: bool) -> None:
         await async_run_setting(
             self.coordinator, async_set_ac_battery_boost(self.coordinator, enabled=enabled)
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_set(False)
+
+
+class AllowAcGridCharging(MySigenEntity, SwitchEntity):
+    """On: the car may be charged from the grid, up to the max grid power."""
+
+    _attr_entity_registry_enabled_default = False
+
+    @property
+    def available(self) -> bool:
+        mode = self.coordinator.ac_charge_mode
+        return super().available and mode is not None and mode.grid_charging is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        mode = self.coordinator.ac_charge_mode
+        return mode.grid_charging if mode is not None else None
+
+    async def _async_set(self, enabled: bool) -> None:
+        await async_run_setting(
+            self.coordinator, async_set_ac_grid_charging(self.coordinator, enabled=enabled)
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:

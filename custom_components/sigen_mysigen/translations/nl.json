@@ -15,6 +15,13 @@
           "region": "De regio waarin je mySigen-account is aangemaakt."
         }
       },
+      "code": {
+        "title": "Voer de code van mySigen in",
+        "description": "mySigen heeft een code gemaild naar {username}. Voer die binnen enkele minuten in. Gebruik de nieuwste als je er meer hebt ontvangen.",
+        "data": {
+          "code": "Code"
+        }
+      },
       "settings": {
         "title": "mySigen-instellingen",
         "description": "Het account hoort bij deze installatie. Kies hoe vaak Home Assistant van mySigen leest en wat het mag aansturen. Je kunt dit later wijzigen door de verbinding opnieuw te configureren.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Opnieuw inloggen bij mySigen",
-        "description": "Voer het huidige wachtwoord voor {username} in.",
+        "description": "Voer het huidige wachtwoord voor {username} in. mySigen kan daarna een code naar dat adres mailen.",
         "data": {
           "password": "Wachtwoord"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen accepteerde dit e-mailadres en wachtwoord niet voor de gekozen regio.",
+      "invalid_code": "mySigen accepteerde de code niet. Gebruik de code uit de nieuwste e-mail.",
+      "code_expired": "De code is niet meer geldig. Verzend opnieuw om een nieuwe te krijgen.",
       "cannot_connect": "mySigen is niet bereikbaar. Controleer de verbinding en probeer het opnieuw.",
       "login_rejected": "mySigen antwoordde met een serverfout in plaats van in te loggen. Nieuwere versies van mySigen accepteren deze inlogmethode mogelijk niet meer.",
       "rate_limited": "mySigen beperkt op dit moment het aantal verzoeken. Wacht een paar minuten en probeer het opnieuw.",
@@ -307,7 +316,24 @@
         "name": "Vermogenslimiet van volgende override (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Netlimiet voor piekbegrenzing (mySigen)"
+        "name": "Netlimiet voor piekbegrenzing (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Waarom onbekend",
+            "state": {
+              "not_read_yet": "Nog niet gelezen",
+              "read_failed": "Het lezen uit mySigen is mislukt",
+              "not_allowed": "Het account mag de waarde niet lezen",
+              "not_reported": "mySigen gaf geen waarde door",
+              "no_time_slot": "Het schema heeft geen tijdvak",
+              "several_time_slots": "Het schema heeft meerdere tijdvakken",
+              "limit_not_reported": "Het tijdvak heeft geen limiet"
+            }
+          }
+        }
+      },
+      "peak_shaving_reserved_soc": {
+        "name": "Gereserveerd batterijniveau voor piekbegrenzing (mySigen)"
       },
       "dc_charger_stop_charging_at": {
         "name": "DC-laadlimiet (mySigen)"
@@ -320,6 +346,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Batterijboostgrens AC-lader (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Max. netvermogen voor AC-laden (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "DC-batterijboostgrens (mySigen)"
@@ -357,6 +386,13 @@
           "bidirectional": "Laden en de auto stroom laten leveren (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Zonneoverschot gaat eerst naar (mySigen)",
+        "state": {
+          "dc_charger": "DC-lader",
+          "battery": "Batterij"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI strategievoorkeur (mySigen)",
         "state": {
@@ -391,7 +427,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Batterijlevering aan het net toestaan (mySigen)"
+        "name": "Batterijlevering aan het net toestaan (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Waarom onbekend",
+            "state": {
+              "not_read_yet": "Nog niet gelezen",
+              "read_failed": "Het lezen uit mySigen is mislukt",
+              "not_allowed": "Het account mag de waarde niet lezen",
+              "not_reported": "mySigen gaf geen waarde door"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Piekbegrenzing (mySigen)"
@@ -407,6 +454,9 @@
       },
       "vacation_mode": {
         "name": "Sigen AI vakantiemodus (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "AC-laden vanaf het net toestaan (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Batterijboost AC-lader toestaan (mySigen)"
@@ -428,6 +478,24 @@
     "no_permission": {
       "title": "{name} mag niet lezen van mySigen",
       "description": "mySigen heeft het account ingelogd, maar stond niet toe dat het de batterij-instellingen las. Controleer in de mySigen-app of het systeem met de machtiging View and Edit met het account is gedeeld en laad de verbinding daarna opnieuw."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS heeft nu de sensoren voor netspanning en netstroom van {name}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "De dubbele netsensoren verwijderen?",
+            "description": "Vanaf versie 2.1.0 leest Sigenergy ESS netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:\n\n{sensors}\n\n1. Schakel de gewenste sensoren van Sigenergy ESS in. Ze zijn eerst uitgeschakeld.\n2. Gebruik die in je dashboards en automatiseringen. De geschiedenis wordt niet overgezet.\n3. Kies daarna of je de zes mySigen-sensoren verwijdert of houdt. Als je ze houdt, komt deze melding niet terug.\n\nEr wordt niets verwijderd totdat je kiest.",
+            "menu_options": {
+              "remove": "De zes mySigen-sensoren verwijderen",
+              "keep": "Houden en deze melding negeren"
+            }
+          }
+        },
+        "abort": {
+          "sensors_kept": "De zes mySigen-sensoren blijven. Bedenk je je, toon dan de genegeerde reparaties en open deze melding opnieuw."
+        }
+      }
     }
   },
   "services": {

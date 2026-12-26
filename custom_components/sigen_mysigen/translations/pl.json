@@ -15,6 +15,13 @@
           "region": "Region, w którym utworzono Twoje konto mySigen."
         }
       },
+      "code": {
+        "title": "Wpisz kod z mySigen",
+        "description": "mySigen wysłał kod e-mailem na adres {username}. Wpisz go w ciągu kilku minut. Jeśli masz kilka kodów, użyj najnowszego.",
+        "data": {
+          "code": "Kod"
+        }
+      },
       "settings": {
         "title": "Ustawienia mySigen",
         "description": "Konto pasuje do tej instalacji. Wybierz, jak często Home Assistant odczytuje dane z mySigen i czym może sterować. Możesz to później zmienić, ponownie konfigurując połączenie.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Zaloguj się ponownie do mySigen",
-        "description": "Podaj aktualne hasło dla {username}.",
+        "description": "Podaj aktualne hasło dla {username}. mySigen może następnie wysłać kod e-mailem na ten adres.",
         "data": {
           "password": "Hasło"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen nie zaakceptował tego adresu e-mail i hasła dla wybranego regionu.",
+      "invalid_code": "mySigen nie zaakceptował kodu. Użyj kodu z najnowszego e-maila.",
+      "code_expired": "Kod nie jest już ważny. Wyślij formularz ponownie, aby otrzymać nowy.",
       "cannot_connect": "Nie udało się połączyć z mySigen. Sprawdź połączenie i spróbuj ponownie.",
       "login_rejected": "mySigen odpowiedział błędem serwera zamiast zalogować. Nowsze wersje mySigen mogą już nie akceptować tej metody logowania.",
       "rate_limited": "mySigen ogranicza teraz liczbę żądań. Odczekaj kilka minut i spróbuj ponownie.",
@@ -307,7 +316,24 @@
         "name": "Limit mocy następnego wymuszenia (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Limit sieci ograniczania szczytów (mySigen)"
+        "name": "Limit sieci ograniczania szczytów (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Dlaczego nieznany",
+            "state": {
+              "not_read_yet": "Jeszcze nie odczytano",
+              "read_failed": "Odczyt z mySigen nie powiódł się",
+              "not_allowed": "Konto nie ma uprawnień do odczytu",
+              "not_reported": "mySigen nie podał wartości",
+              "no_time_slot": "Harmonogram nie ma przedziału czasowego",
+              "several_time_slots": "Harmonogram ma kilka przedziałów czasowych",
+              "limit_not_reported": "Przedział czasowy nie ma limitu"
+            }
+          }
+        }
+      },
+      "peak_shaving_reserved_soc": {
+        "name": "Rezerwa baterii na ograniczanie szczytów (mySigen)"
       },
       "dc_charger_stop_charging_at": {
         "name": "Limit ładowania DC (mySigen)"
@@ -320,6 +346,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Próg wspomagania z baterii ładowarki AC (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Maks. moc z sieci dla ładowania AC (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "Próg wspomagania z baterii DC (mySigen)"
@@ -357,6 +386,13 @@
           "bidirectional": "Ładuj i pozwól autu oddawać energię (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Nadwyżka słoneczna trafia najpierw do (mySigen)",
+        "state": {
+          "dc_charger": "Ładowarka DC",
+          "battery": "Bateria"
+        }
+      },
       "ai_strategy": {
         "name": "Preferencja strategii Sigen AI (mySigen)",
         "state": {
@@ -391,7 +427,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Zezwól na oddawanie energii z baterii do sieci (mySigen)"
+        "name": "Zezwól na oddawanie energii z baterii do sieci (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Dlaczego nieznany",
+            "state": {
+              "not_read_yet": "Jeszcze nie odczytano",
+              "read_failed": "Odczyt z mySigen nie powiódł się",
+              "not_allowed": "Konto nie ma uprawnień do odczytu",
+              "not_reported": "mySigen nie podał wartości"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Ograniczanie szczytów mocy (mySigen)"
@@ -407,6 +454,9 @@
       },
       "vacation_mode": {
         "name": "Tryb urlopowy Sigen AI (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "Zezwól na ładowanie AC z sieci (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Zezwól na wspomaganie z baterii ładowarki AC (mySigen)"
@@ -428,6 +478,24 @@
     "no_permission": {
       "title": "{name} nie ma uprawnień do odczytu z mySigen",
       "description": "mySigen zalogował konto, ale nie pozwolił mu odczytać ustawień baterii. Sprawdź w aplikacji mySigen, czy system jest udostępniony kontu z uprawnieniem View and Edit, a następnie wczytaj to połączenie ponownie."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS ma teraz czujniki napięcia i prądu sieci dla {name}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Usunąć zduplikowane czujniki sieci?",
+            "description": "Od wersji 2.1.0 Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:\n\n{sensors}\n\n1. Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.\n2. Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.\n3. Następnie wybierz, czy usunąć sześć czujników mySigen, czy je zachować. Jeśli je zachowasz, to powiadomienie nie wróci.\n\nNic nie zostanie usunięte, dopóki nie wybierzesz.",
+            "menu_options": {
+              "remove": "Usuń sześć czujników mySigen",
+              "keep": "Zachowaj je i zignoruj to powiadomienie"
+            }
+          }
+        },
+        "abort": {
+          "sensors_kept": "Sześć czujników mySigen pozostaje. Jeśli zmienisz zdanie, pokaż zignorowane naprawy i otwórz to powiadomienie ponownie."
+        }
+      }
     }
   },
   "services": {

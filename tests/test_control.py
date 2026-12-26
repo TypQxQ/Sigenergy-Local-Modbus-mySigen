@@ -353,6 +353,7 @@ class TestWriteRequests(unittest.IsolatedAsyncioTestCase):
             (_Response(200, {"code": 1234}), api.MySigenRejectedError),
             (_Response(403, {}), api.MySigenPermissionError),
             (_Response(401, {}), api.MySigenAuthError),
+            (_Response(424, {"code": 1}), api.MySigenAuthError),
             (_Response(429, None), api.MySigenRateLimitError),
         ]
         for reply, expected in cases:

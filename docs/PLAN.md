@@ -7,10 +7,10 @@
 **What works today, what needs your help, and what comes next.**
 
 ![Working and tested](https://img.shields.io/badge/working_%26_tested-8-2ea44f?style=for-the-badge)
-![Needs testers](https://img.shields.io/badge/needs_testers-9-f0a500?style=for-the-badge)
+![Needs testers](https://img.shields.io/badge/needs_testers-12-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
-<sub>Updated 24 December 2026 · version 0.1.2b3</sub>
+<sub>Updated 26 December 2026 · version 0.2.0b5</sub>
 
 </div>
 
@@ -24,7 +24,7 @@
 | ⚙️ | **Operating mode** | Sigen AI, self-consumption, time of use, or full feed-in |
 | ↗️ | **Battery export** | Allow or block the battery sending power to the grid |
 | 📉 | **Peak shaving** | On or off, the grid limit to stay under, and the whole schedule read-only |
-| 📈 | **Gateway readings** | Grid voltage and current per phase, peaks and dips, phase order |
+| 📈 | **Gateway readings** | Voltage peaks and dips, phase order; grid voltage and current per phase where Sigenergy ESS doesn't read them |
 | 🔋 | **Battery modules** | Charge level, power, cell temperature and voltage, lifetime discharge, model and rated capacity per module |
 | 🔌 | **Disconnect from the grid** | Off the grid and back on again, with a Gateway |
 | 🌍 | **Eleven languages** | Following the plant's entity name language |
@@ -36,12 +36,17 @@
 | | Feature | What is missing |
 | :-: | --- | --- |
 | 🚗 | **DC charger** | Charging mode, battery boost and its cut-off are confirmed on one charger and V2X reads correctly; the charge limit, V2X minimum and V2X switch still need a charger |
-| 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes and the cut-off are untried |
+| ☀️ | **Surplus solar priority** | New in 0.2.0 Beta 3: DC charger or battery first; not yet tried on a plant |
+| 🗂️ | **Custom profiles** | New in 0.2.0 Beta 3: choose the app's own profiles as operating mode; not yet tried on a plant, and it is unknown whether profiles are shared between accounts |
+| 🪫 | **Peak shaving reserved level** | New in 0.2.0 Beta 3: change the battery level kept for peak shaving; tried on one plant only |
+| 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes, the cut-off and grid charging (new in 0.2.0 Beta 3) are untried |
 | 💡 | **Smart loads** | On/off switches and Auto/Manual control for SigenStor and Gateway ports; each tried on one plant only |
 | 🎯 | **Sigen AI strategy preference** | Profit Max, Balanced Energy or Self-use First; tried on one plant only |
 | 🏖️ | **Sigen AI vacation mode** | A switch, as in the app; switched on one plant only |
 | 🌪️ | **Storm Watch** | An alert sensor; no plant with Storm Watch has been read yet |
-| ☀️ | **PV string names** | The app's names on the PV string devices; tried on one plant only |
+| ☀️ | **PV string names** | The app's names, sent to Sigenergy ESS, which names the devices; needs 2.1.2 Beta 2 or later; tried on one plant with names set by hand, not with names from the app |
+| 🔁 | **Grid sensors handed to Sigenergy ESS** | New in 0.2.0 Beta 1: a repair notice where Modbus V2.10 has the same readings; removal confirmed on one real plant; Beta 2 adds a choice to keep the sensors |
+| ✉️ | **Emailed sign-in code** | New in 0.2.0 Beta 4: enter the code when mySigen asks for one; no account that gets one has been tried |
 | 🗺️ | **Other systems** | Other regions, models, firmware, and systems without a Gateway |
 | 🗣️ | **Translations** | Nine of the eleven languages need a native speaker |
 
@@ -50,7 +55,7 @@
 
 ## 📋 Planned
 
-Per-phase Gateway grid voltage and current will be removed in 0.2.0 on plants where Sigenergy ESS reads them over Modbus V2.10, after a notice in Home Assistant. Session duration and per-phase charger values are not in mySigen's answers.
+Session duration and per-phase charger values are not in mySigen's answers.
 
 ## 💭 Not planned yet
 

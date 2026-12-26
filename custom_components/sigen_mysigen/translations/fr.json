@@ -15,6 +15,13 @@
           "region": "La région dans laquelle votre compte mySigen a été créé."
         }
       },
+      "code": {
+        "title": "Saisissez le code de mySigen",
+        "description": "mySigen a envoyé un code par e-mail à {username}. Saisissez-le dans les prochaines minutes. Si vous en avez reçu plusieurs, utilisez le plus récent.",
+        "data": {
+          "code": "Code"
+        }
+      },
       "settings": {
         "title": "Paramètres mySigen",
         "description": "Le compte correspond à cette installation. Choisissez la fréquence de lecture de mySigen par Home Assistant et ce qu'il peut piloter. Vous pourrez le modifier plus tard en reconfigurant la connexion.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Se reconnecter à mySigen",
-        "description": "Saisissez le mot de passe actuel de {username}.",
+        "description": "Saisissez le mot de passe actuel de {username}. mySigen peut ensuite envoyer un code par e-mail à cette adresse.",
         "data": {
           "password": "Mot de passe"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen n'a pas accepté cette adresse e-mail et ce mot de passe pour la région choisie.",
+      "invalid_code": "mySigen n'a pas accepté le code. Utilisez celui de l'e-mail le plus récent.",
+      "code_expired": "Le code n'est plus valable. Validez à nouveau pour en recevoir un autre.",
       "cannot_connect": "Impossible de joindre mySigen. Vérifiez la connexion et réessayez.",
       "login_rejected": "mySigen a répondu par une erreur serveur au lieu d'ouvrir la session. Les versions récentes de mySigen n'acceptent peut-être plus cette méthode de connexion.",
       "rate_limited": "mySigen limite actuellement le nombre de requêtes. Patientez quelques minutes et réessayez.",
@@ -307,7 +316,24 @@
         "name": "Limite de puissance du prochain forçage (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Limite réseau de l'écrêtage des pointes (mySigen)"
+        "name": "Limite réseau de l'écrêtage des pointes (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Raison de l'état inconnu",
+            "state": {
+              "not_read_yet": "Pas encore lu",
+              "read_failed": "La lecture depuis mySigen a échoué",
+              "not_allowed": "Le compte n'est pas autorisé à le lire",
+              "not_reported": "mySigen n'a pas indiqué de valeur",
+              "no_time_slot": "Le programme n'a aucun créneau horaire",
+              "several_time_slots": "Le programme a plusieurs créneaux horaires",
+              "limit_not_reported": "Le créneau horaire n'a pas de limite"
+            }
+          }
+        }
+      },
+      "peak_shaving_reserved_soc": {
+        "name": "Niveau de batterie réservé à l'écrêtage (mySigen)"
       },
       "dc_charger_stop_charging_at": {
         "name": "Limite de charge DC (mySigen)"
@@ -320,6 +346,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "Seuil du boost batterie de la borne AC (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Puissance réseau max. pour la charge AC (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "Seuil du boost batterie DC (mySigen)"
@@ -357,6 +386,13 @@
           "bidirectional": "Charger et laisser la voiture fournir de l'énergie (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Surplus solaire d'abord vers (mySigen)",
+        "state": {
+          "dc_charger": "Chargeur DC",
+          "battery": "Batterie"
+        }
+      },
       "ai_strategy": {
         "name": "Préférence de stratégie Sigen AI (mySigen)",
         "state": {
@@ -391,7 +427,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Autoriser l'injection de la batterie au réseau (mySigen)"
+        "name": "Autoriser l'injection de la batterie au réseau (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Raison de l'état inconnu",
+            "state": {
+              "not_read_yet": "Pas encore lu",
+              "read_failed": "La lecture depuis mySigen a échoué",
+              "not_allowed": "Le compte n'est pas autorisé à le lire",
+              "not_reported": "mySigen n'a pas indiqué de valeur"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Écrêtage des pointes (mySigen)"
@@ -407,6 +454,9 @@
       },
       "vacation_mode": {
         "name": "Mode vacances Sigen AI (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "Autoriser la charge AC depuis le réseau (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Autoriser le boost batterie de la borne AC (mySigen)"
@@ -428,6 +478,24 @@
     "no_permission": {
       "title": "{name} n'est pas autorisé à lire mySigen",
       "description": "mySigen a connecté le compte, mais ne l'a pas autorisé à lire les réglages de la batterie. Vérifiez dans l'application mySigen que le système est partagé avec le compte avec l'autorisation View and Edit, puis rechargez cette connexion."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS dispose maintenant des capteurs de tension et de courant du réseau de {name}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Supprimer les capteurs réseau en double ?",
+            "description": "À partir de la version 2.1.0, Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :\n\n{sensors}\n\n1. Activez les capteurs Sigenergy ESS souhaités. Ils sont désactivés au départ.\n2. Utilisez-les à la place dans vos tableaux de bord et automatisations. L'historique n'est pas repris.\n3. Choisissez ensuite de supprimer les six capteurs mySigen ou de les garder. Si vous les gardez, cet avis ne reviendra pas.\n\nRien n'est supprimé avant votre choix.",
+            "menu_options": {
+              "remove": "Supprimer les six capteurs mySigen",
+              "keep": "Les garder et ignorer cet avis"
+            }
+          }
+        },
+        "abort": {
+          "sensors_kept": "Les six capteurs mySigen restent. Si vous changez d'avis, affichez les réparations ignorées et rouvrez cet avis."
+        }
+      }
     }
   },
   "services": {

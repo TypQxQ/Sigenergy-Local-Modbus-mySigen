@@ -14,6 +14,11 @@ CONF_PLANT_ENTRY_ID = "plant_entry_id"
 CONF_REGION = "region"
 DEFAULT_REGION = "eu"
 
+# Set in the entry data once Sigenergy ESS provides the grid voltage and current
+# of each phase over Modbus and the add-on's own six sensors are gone.
+CONF_GRID_SENSORS_IN_MODBUS = "grid_sensors_in_modbus"
+ISSUE_GRID_SENSORS = "grid_sensors_in_modbus"
+
 # Seconds between mySigen reads. Stored in the entry options.
 CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_SCAN_INTERVAL = 30
@@ -35,6 +40,9 @@ DEFAULT_OVERRIDE_MINUTES = 60
 DEFAULT_OVERRIDE_MODE = "hold_battery"
 # 0 means no limit.
 CONF_OVERRIDE_POWER = "override_power_kw"
+# The AC charger's last known max grid power, in kW: mySigen forgets it while
+# grid charging is off, and needs it to switch grid charging on.
+CONF_AC_GRID_POWER = "ac_grid_power"
 
 # The Modbus integration's per-plant display language for entity names.
 MODBUS_CONF_ENTITY_NAME_LANGUAGE = "entity_name_language"

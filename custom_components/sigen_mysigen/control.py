@@ -24,11 +24,15 @@ from .api import (
     DEFAULT_FLOOR_RANGE,
     DEFAULT_LEVEL_RANGE,
     CONTROL_MODES,
+    CUSTOM_PROFILE_MODE,
+    CurrentMode,
     DC_CHARGE_MODES,
+    SOLAR_PRIORITIES,
     GRID_GOING_OFF,
     GRID_OFF,
     GRID_ON,
     GRID_RETURNING,
+    MAX_AC_GRID_POWER_KW,
     MAX_PEAK_SHAVING_KW,
     OPERATING_MODE_NAMES,
     OPERATING_MODES,
@@ -357,16 +361,38 @@ async def async_set_operating_mode(
     remote_ems: Callable[[], str | None],
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> str:
-    """Choose the operating mode. It stays until changed back."""
+    """Choose the operating mode, or a custom profile by its name.
+
+    It stays until changed back. The list of profiles is read again before a
+    profile is sent: one that was removed in the app, or whose name now belongs
+    to another profile, is refused.
+    """
     code = OPERATING_MODES.get(mode)
+    # The profile behind the name when it was chosen.
+    profile_id = coordinator.custom_profiles.get(mode)
+    is_profile = profile_id is not None
     if code is None and mode in OPERATING_MODE_NAMES:
         raise CommandRefused(
             f"The operating mode {mode!r} can't be chosen from Home Assistant. Remote "
             "EMS is switched in Sigenergy ESS; the other modes are set in the mySigen app."
         )
-    if code is None or code not in coordinator.available_modes:
+    if not is_profile and (code is None or code not in coordinator.available_modes):
         # Unknown until the plant has listed its modes.
         raise CommandRefused(f"Operating mode {mode!r} is not available on this plant.")
+    wanted = None if is_profile else CurrentMode(code)
+
+    async def read() -> Any:
+        nonlocal wanted
+        if wanted is None:
+            choices = await coordinator.session.async_mode_choices()
+            if choices.profiles.get(mode) != profile_id:
+                coordinator.publish_mode_choices(choices)
+                raise CommandRefused(
+                    f"The custom profile {mode!r} was changed or removed in the mySigen app. "
+                    "The list is updated; choose again. Nothing was sent."
+                )
+            wanted = CurrentMode(CUSTOM_PROFILE_MODE, profile_id)
+        return await coordinator.session.async_current_mode()
 
     def before(_current: Any) -> None:
         state = remote_ems()
@@ -382,9 +408,9 @@ async def async_set_operating_mode(
     return await _change_setting(
         coordinator,
         "operating_mode",
-        read=coordinator.session.async_operating_mode,
-        send=lambda _current: coordinator.session.async_set_operating_mode(code),
-        expected=lambda current: current == code,
+        read=read,
+        send=lambda _current: coordinator.session.async_set_operating_mode(wanted),
+        expected=lambda current: current == wanted,
         publish=coordinator.publish_operating_mode,
         sleep=sleep,
         before=before,
@@ -414,15 +440,25 @@ async def async_set_peak_shaving(
     *,
     enabled: bool | None = None,
     limit_kw: float | None = None,
+    reserved_soc: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> str:
-    """Switch peak shaving on or off, or change its limit. It stays until changed."""
+    """Change peak shaving: on or off, its limit or the battery level it keeps.
+
+    It stays until changed.
+    """
+    if reserved_soc is not None and not 0 <= reserved_soc <= 100:
+        raise CommandRefused("The reserved battery level must be 0 to 100 %.")
     if limit_kw is not None and not 0 < limit_kw <= MAX_PEAK_SHAVING_KW:
         raise CommandRefused(
             f"Peak shaving limit must be above 0 and at most {MAX_PEAK_SHAVING_KW:g} kW."
         )
 
     def before(current: Any) -> None:
+        if reserved_soc is not None and current.reserved_soc is None:
+            raise CommandRefused(
+                "mySigen did not report the reserved battery level. Nothing was sent."
+            )
         if enabled and not current.slots:
             raise CommandRefused(
                 "Peak shaving has no time slot. Set one up in the mySigen app first."
@@ -445,17 +481,22 @@ async def async_set_peak_shaving(
             current.single_limit is None or round(current.single_limit, 1) != round(limit_kw, 1)
         ):
             return False
+        if reserved_soc is not None and current.reserved_soc != reserved_soc:
+            return False
         return True
 
     def schedule(current: Any) -> dict[str, Any]:
         raw = current.with_enabled(enabled) if enabled is not None else dict(current.raw)
         if limit_kw is not None:
             raw = type(current)(raw).with_limit(limit_kw)
+        if reserved_soc is not None:
+            raw = type(current)(raw).with_reserved_soc(reserved_soc)
         return raw
 
     return await _change_setting(
         coordinator,
-        "peak_shaving" if limit_kw is None else "peak_shaving_limit",
+        "peak_shaving_limit" if limit_kw is not None
+        else "peak_shaving_reserved_soc" if reserved_soc is not None else "peak_shaving",
         read=coordinator.session.async_peak_shaving,
         send=lambda current: coordinator.session.async_set_peak_shaving(schedule(current)),
         expected=expected,
@@ -607,6 +648,66 @@ async def async_set_dc_charge_mode(
     )
 
 
+async def async_set_solar_priority(
+    coordinator: Any,
+    *,
+    first: str,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Give the DC charger or the battery surplus solar first.
+
+    mySigen takes the whole energy profile at once, so the profile read just
+    before is compared with the one read back, and any other setting that
+    differs is reported.
+    """
+    _check_charger(coordinator)
+    if first not in SOLAR_PRIORITIES:
+        raise CommandRefused(f"Solar priority {first!r} is not available.")
+    read_before: list[Any] = []
+    read_after: list[Any] = []
+
+    def before(current: Any) -> None:
+        if current.first is None:
+            raise CommandRefused(
+                "mySigen does not list both the DC charger and the battery for surplus "
+                "solar. Nothing was sent."
+            )
+        read_before.append(current)
+
+    def publish(latest: Any) -> None:
+        read_after.append(latest)
+        coordinator.publish_solar_priority(latest)
+
+    def check_the_rest() -> None:
+        if read_before and read_after and (
+            names := read_after[-1].also_changed(read_before[-1])
+        ):
+            coordinator.record_setting("solar_priority", RESULT_NOT_CONFIRMED)
+            raise CommandNotConfirmed(
+                "Other settings in mySigen's energy profile differ after the change: "
+                f"{', '.join(names)}. Check them in the mySigen app."
+            )
+
+    try:
+        result = await _change_setting(
+            coordinator,
+            "solar_priority",
+            read=coordinator.session.async_solar_priority,
+            send=lambda current: coordinator.session.async_set_solar_priority(current, first),
+            expected=lambda current: current.first == first,
+            publish=publish,
+            sleep=sleep,
+            before=before,
+            settle=True,
+            readbacks=3,
+        )
+    except CommandNotConfirmed:
+        check_the_rest()
+        raise
+    check_the_rest()
+    return result
+
+
 async def async_set_dc_discharge_floor(
     coordinator: Any,
     *,
@@ -755,11 +856,13 @@ async def _change_ac(
     mode: str | None = None,
     boost: bool | None = None,
     boost_cutoff: int | None = None,
+    grid_power: Callable[[Any], float] | None = None,
     before: Callable[[Any], None] | None = None,
 ) -> str:
     """Change one AC charger setting, sending the others as read.
 
-    Charging mode and battery boost exist only in mySigen: Remote EMS and
+    `grid_power` gives the grid power to send, from the settings just read.
+    Charging mode, battery boost and grid charging exist only in mySigen: Remote EMS and
     Modbus only start, stop and limit the charger, so Remote EMS is not
     checked, as for the DC charger.
     """
@@ -769,7 +872,10 @@ async def _change_ac(
         action,
         read=coordinator.session.async_ac_charge_mode,
         send=lambda current: coordinator.session.async_set_ac_charge_mode(
-            current.body(mode=mode, boost=boost, boost_cutoff=boost_cutoff)
+            current.body(
+                mode=mode, boost=boost, boost_cutoff=boost_cutoff,
+                grid_power=None if grid_power is None else grid_power(current),
+            )
         ),
         expected=expected,
         publish=coordinator.publish_ac_charge_mode,
@@ -839,6 +945,85 @@ async def async_set_ac_boost_cutoff(
     )
 
 
+def _check_grid_charging_reported(current: Any) -> None:
+    if current.grid_charging is None:
+        raise CommandRefused(
+            "mySigen did not report whether grid charging is on. Nothing was sent."
+        )
+
+
+async def async_set_ac_grid_charging(
+    coordinator: Any,
+    *,
+    enabled: bool,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Allow or block charging the car from the grid.
+
+    mySigen ignores "on" without a power, and forgets the power when it is
+    switched off, so the last known one is sent along.
+    """
+
+    def power(current: Any) -> float:
+        return (current.grid_power or coordinator.ac_grid_power or 0.0) if enabled else 0.0
+
+    def before(current: Any) -> None:
+        _check_grid_charging_reported(current)
+        if not enabled:
+            # The power just read: mySigen clears it with this change.
+            coordinator.remember_ac_grid_power(current.grid_power)
+        if enabled and not power(current):
+            raise CommandRefused(
+                "Set the AC charger's max grid power first. mySigen needs it to switch "
+                "grid charging on. Nothing was sent."
+            )
+
+    return await _change_ac(
+        coordinator, "ac_grid_charging",
+        grid_power=power, expected=lambda current: current.grid_charging is enabled,
+        sleep=sleep, before=before,
+    )
+
+
+async def async_set_ac_grid_power(
+    coordinator: Any,
+    *,
+    power_kw: float,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> str:
+    """Set the most grid power for charging the car.
+
+    While grid charging is off mySigen ignores the power. It is then only
+    remembered in Home Assistant, for when grid charging is switched on.
+    """
+    power_kw = round(float(power_kw), 1)
+    if not 0 < power_kw <= MAX_AC_GRID_POWER_KW:
+        raise CommandRefused(
+            f"The max grid power must be above 0 and at most {MAX_AC_GRID_POWER_KW:g} kW."
+        )
+    sent = False
+
+    def power(_current: Any) -> float:
+        nonlocal sent
+        sent = True
+        return power_kw
+
+    def expected(current: Any) -> bool:
+        if current.grid_charging is False and not sent:
+            return True
+        return bool(
+            current.grid_charging and current.grid_power is not None
+            and round(current.grid_power, 1) == power_kw
+        )
+
+    result = await _change_ac(
+        coordinator, "ac_grid_power",
+        grid_power=power, expected=expected, sleep=sleep, before=_check_grid_charging_reported,
+    )
+    coordinator.remember_ac_grid_power(power_kw)
+    return result
+
+
 def _sigen_ai_settings_read(coordinator: Any, what: str) -> Callable[[], Awaitable[Any]]:
     """Read the Sigen AI settings, refusing unless the plant runs in Sigen AI.
 
@@ -851,9 +1036,10 @@ def _sigen_ai_settings_read(coordinator: Any, what: str) -> Callable[[], Awaitab
     async def read() -> Any:
         nonlocal checked
         if not checked:
-            mode = await coordinator.session.async_operating_mode()
-            if mode is not None:
-                coordinator.publish_operating_mode(mode)
+            current = await coordinator.session.async_current_mode()
+            mode = current.code if current is not None else None
+            if current is not None:
+                coordinator.publish_operating_mode(current)
             if mode != OPERATING_MODES["sigen_ai"]:
                 raise CommandRefused(
                     f"{what} is only available in Sigen AI mode"

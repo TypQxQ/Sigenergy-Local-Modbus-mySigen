@@ -15,6 +15,13 @@
           "region": "Regionen der mySigen-kontoen din ble opprettet."
         }
       },
+      "code": {
+        "title": "Oppgi koden fra mySigen",
+        "description": "mySigen har sendt en kode på e-post til {username}. Oppgi den innen noen minutter. Bruk den nyeste hvis du har fått flere.",
+        "data": {
+          "code": "Kode"
+        }
+      },
       "settings": {
         "title": "Innstillinger for mySigen",
         "description": "Kontoen hører til anlegget. Velg hvor ofte Home Assistant leser fra mySigen, og hva den kan styre. Du kan endre dette senere ved å rekonfigurere tilkoblingen.",
@@ -31,7 +38,7 @@
       },
       "reauth_confirm": {
         "title": "Logg inn på mySigen igjen",
-        "description": "Oppgi gjeldende passord for {username}.",
+        "description": "Oppgi gjeldende passord for {username}. mySigen kan deretter sende en kode på e-post til den adressen.",
         "data": {
           "password": "Passord"
         }
@@ -58,6 +65,8 @@
     },
     "error": {
       "invalid_auth": "mySigen godtok ikke e-postadressen og passordet for den valgte regionen.",
+      "invalid_code": "mySigen godtok ikke koden. Bruk koden fra den nyeste e-posten.",
+      "code_expired": "Koden er ikke lenger gyldig. Send inn på nytt for å få en ny.",
       "cannot_connect": "Kunne ikke nå mySigen. Kontroller tilkoblingen og prøv igjen.",
       "login_rejected": "mySigen svarte med en serverfeil i stedet for å logge inn. Nyere versjoner av mySigen godtar kanskje ikke lenger denne innloggingsmetoden.",
       "rate_limited": "mySigen begrenser antall forespørsler akkurat nå. Vent noen minutter og prøv igjen.",
@@ -307,7 +316,24 @@
         "name": "Neste overstyrings effektgrense (mySigen)"
       },
       "peak_shaving_limit": {
-        "name": "Nettgrense for effekttoppbegrensning (mySigen)"
+        "name": "Nettgrense for effekttoppbegrensning (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Hvorfor ukjent",
+            "state": {
+              "not_read_yet": "Ikke lest ennå",
+              "read_failed": "Lesingen fra mySigen mislyktes",
+              "not_allowed": "Kontoen har ikke lov til å lese verdien",
+              "not_reported": "mySigen oppga ingen verdi",
+              "no_time_slot": "Planen har ingen tidsluke",
+              "several_time_slots": "Planen har flere tidsluker",
+              "limit_not_reported": "Tidsluken har ingen grense"
+            }
+          }
+        }
+      },
+      "peak_shaving_reserved_soc": {
+        "name": "Reservert batterinivå for effekttoppbegrensning (mySigen)"
       },
       "dc_charger_stop_charging_at": {
         "name": "DC-laderens ladegrense (mySigen)"
@@ -320,6 +346,9 @@
       },
       "ac_charger_boost_cutoff_level": {
         "name": "AC-laderens grense for batteriboost (mySigen)"
+      },
+      "ac_charger_max_grid_power": {
+        "name": "Maks. netteffekt for AC-lading (mySigen)"
       },
       "dc_charger_boost_cutoff_level": {
         "name": "DC-laderens grense for batteriboost (mySigen)"
@@ -357,6 +386,13 @@
           "bidirectional": "Lad og la bilen levere strøm (V2X)"
         }
       },
+      "solar_priority": {
+        "name": "Soloverskudd går først til (mySigen)",
+        "state": {
+          "dc_charger": "DC-laderen",
+          "battery": "Batteriet"
+        }
+      },
       "ai_strategy": {
         "name": "Sigen AI strategipreferanse (mySigen)",
         "state": {
@@ -391,7 +427,18 @@
     },
     "switch": {
       "battery_export": {
-        "name": "Tillat batterieksport til nettet (mySigen)"
+        "name": "Tillat batterieksport til nettet (mySigen)",
+        "state_attributes": {
+          "unknown_reason": {
+            "name": "Hvorfor ukjent",
+            "state": {
+              "not_read_yet": "Ikke lest ennå",
+              "read_failed": "Lesingen fra mySigen mislyktes",
+              "not_allowed": "Kontoen har ikke lov til å lese verdien",
+              "not_reported": "mySigen oppga ingen verdi"
+            }
+          }
+        }
       },
       "peak_shaving": {
         "name": "Effekttoppbegrensning (mySigen)"
@@ -407,6 +454,9 @@
       },
       "vacation_mode": {
         "name": "Sigen AI feriemodus (mySigen)"
+      },
+      "ac_charger_allow_grid_charging": {
+        "name": "Tillat AC-lading fra strømnettet (mySigen)"
       },
       "ac_charger_allow_battery_boost": {
         "name": "Tillat batteriboost for AC-laderen (mySigen)"
@@ -428,6 +478,24 @@
     "no_permission": {
       "title": "{name} får ikke lese fra mySigen",
       "description": "mySigen logget inn kontoen, men lot den ikke lese batteriinnstillingene. Kontroller i mySigen-appen at systemet er delt med kontoen med tilgangen View and Edit, og last deretter tilkoblingen på nytt."
+    },
+    "grid_sensors_in_modbus": {
+      "title": "Sigenergy ESS har nå sensorene for nettspenning og nettstrøm for {name}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Fjerne de doble nettsensorene?",
+            "description": "Fra versjon 2.1.0 leser Sigenergy ESS nettspenning og nettstrøm per fase lokalt via Modbus, så disse seks mySigen-sensorene er duplikater:\n\n{sensors}\n\n1. Aktiver de Sigenergy ESS-sensorene du vil ha. De er deaktivert fra starten.\n2. Bruk dem i dashbord og automasjoner i stedet. Historikken flyttes ikke.\n3. Velg deretter om de seks mySigen-sensorene skal fjernes eller beholdes. Beholder du dem, kommer ikke varselet tilbake.\n\nIngenting fjernes før du velger.",
+            "menu_options": {
+              "remove": "Fjern de seks mySigen-sensorene",
+              "keep": "Behold dem og ignorer varselet"
+            }
+          }
+        },
+        "abort": {
+          "sensors_kept": "De seks mySigen-sensorene blir værende. Ombestemmer du deg, kan du vise ignorerte reparasjoner og åpne varselet igjen."
+        }
+      }
     }
   },
   "services": {

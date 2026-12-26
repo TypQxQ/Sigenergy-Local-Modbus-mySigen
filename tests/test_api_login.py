@@ -61,7 +61,9 @@ class TestLogin(unittest.IsolatedAsyncioTestCase):
 
     async def _login(self, result, region="eu"):
         session = _Session(result)
-        await api.async_validate_login(session, region, "user@example.invalid", "secret")
+        await api.MySigenSession(
+            session, region, "user@example.invalid", "secret"
+        ).async_sign_in()
         return session
 
     async def test_token_in_data_or_top_level_is_success(self):
@@ -105,7 +107,7 @@ class TestLogin(unittest.IsolatedAsyncioTestCase):
     async def test_unknown_region_makes_no_request(self):
         session = _Session(_Response(200, {"access_token": "t"}))
         with self.assertRaises(api.MySigenConnectionError):
-            await api.async_validate_login(session, "mars", "u", "p")
+            await api.MySigenSession(session, "mars", "u", "p").async_sign_in()
         self.assertEqual(session.calls, [])
 
     async def test_secrets_stay_out_of_error_text(self):

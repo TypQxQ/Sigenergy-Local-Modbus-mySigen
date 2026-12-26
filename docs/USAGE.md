@@ -32,8 +32,8 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 | ✅ | Last override command result | How the last start or stop from Home Assistant ended |
 | ✅ | Last update | When mySigen last answered |
 | | **Gateway** | <sub>only with a Sigenergy Gateway</sub> |
-| ✅ | Gateway grid current phase A, B, C | Load on each main fuse |
-| ✅ | Gateway grid voltage phase A, B, C | Whether the grid is back during a power cut |
+| ✅ | Gateway grid current phase A, B, C | Load on each main fuse. Only where Sigenergy ESS doesn't read it, see [below](#grid-voltage-and-current) |
+| ✅ | Gateway grid voltage phase A, B, C | Whether the grid is back during a power cut. Only where Sigenergy ESS doesn't read it, see [below](#grid-voltage-and-current) |
 | ✅ | Gateway firmware, model | What the Gateway reports about itself |
 | ⬜ | Gateway grid voltage phase A, B, C, 1-min max / min | Highest and lowest voltage in the past minute: short peaks and dips between two readings |
 | ⬜ | Gateway grid phase sequence | Whether the phases are wired in the expected order |
@@ -57,9 +57,19 @@ Names follow the **Entity name language** of Sigenergy ESS, so both read the sam
 > [!NOTE]
 > Grid frequency, grid connection state, power, energy, smart load readings and the charger's own readings are left out on purpose: Sigenergy ESS already has them.
 
+### Grid voltage and current
+
+On plants with Modbus V2.10, Sigenergy ESS 2.1.0 and later reads the grid voltage and current of each phase locally, so the add-on's six sensors are duplicates there. The add-on compares the readings themselves, not the firmware version:
+
+- **You already have the six sensors:** a repair notice under **Settings → System → Repairs** lists each one with the Sigenergy ESS sensor that replaces it. Enable the ones you want (they are disabled at first), change your dashboards and automations, then choose **Remove the six mySigen sensors** in the notice. Only then are they removed. To have them stay for good, choose **Keep them and ignore this notice**: it does not come back, also after updates. You can still find it among the ignored repairs. History isn't moved.
+- **New connection:** the six aren't added.
+- **Sigenergy ESS has no such readings on your plant:** nothing changes.
+
+The 1-minute max and min, the phase sequence and the generator readings stay in the add-on, because Modbus doesn't have them. To get the six back, delete the connection and add it again on a plant where Sigenergy ESS doesn't read them.
+
 ## 🔋 Battery modules
 
-Sigenergy ESS reads each inverter's battery as a whole. mySigen also knows each **battery module**, so every module gets a device of its own, **Sigen battery module 1**, 2 and so on, under its inverter and listed with the other Sigenergy ESS devices. They appear by themselves when mySigen lists modules, and go away when you remove the add-on.
+Sigenergy ESS reads each inverter's battery as a whole. mySigen also knows each **battery module**, so every module gets a device of its own, **Sigen battery module 1**, 2 and so on, listed under this add-on and connected via its inverter. They appear by themselves when mySigen lists modules, and go away when you remove the add-on.
 
 | | Entity | What it shows |
 | :-: | --- | --- |
@@ -139,15 +149,32 @@ Unlike overrides, these **stay until you change them back**. Need **Allow batter
 
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
-| 🧠 | Operating mode | Dropdown | Sigen AI, self-consumption, time of use or full feed-in, as far as your plant offers them. While the plant runs in a mode you can't choose here, such as Remote EMS or a custom profile, that mode is shown; the `mode_code` attribute has mySigen's number for it. Refused while Remote EMS is on. |
-| ↗️ | Allow battery export to grid | Switch | On: the battery may export to the grid. Off: only solar is exported. The `in_effect` attribute shows what applies, as an installer setting can override it. |
+| 🧠 | Operating mode | Dropdown | Sigen AI, self-consumption, time of use or full feed-in, as far as your plant offers them, and the custom profiles you made in the mySigen app, by name. A profile you add or rename in the app appears within about an hour; two with the same name also show their number. Not yet known: whether mySigen shows a profile only to the account that made it, so one made with your app account may be missing if the add-on signs in with another. Switching to a profile has not been tried on a real plant yet. While the plant runs in a mode you can't choose here, such as Remote EMS, that mode is shown; the `mode_code` attribute has mySigen's number for it. Refused while Remote EMS is on. |
+| ↗️ | Allow battery export to grid | Switch | On: the battery may export to the grid. Off: only solar is exported. The `in_effect` attribute shows what applies, as an installer setting can override it. Without a value it shows unknown, and `unknown_reason` says why. |
 | 📉 | Peak shaving | Switch | The battery helps keep grid power under the limit. Needs a time slot in the schedule. |
-| 🎚️ | Peak shaving grid limit | Number, kW | The limit, when the schedule has exactly one time slot. With none or several it shows unknown, and the `time_slots` attribute says how many there are: set up one slot, or change several, in the app. |
+| 🎚️ | Peak shaving grid limit | Number, kW | The limit, when the schedule has exactly one time slot. With none or several it shows unknown, the `time_slots` attribute says how many there are and `unknown_reason` says why: set up one slot, or change several, in the app. |
+| 🪫 | Peak shaving reserved battery level | Number, % | The battery level mySigen keeps for peak shaving, as in the app. It applies to the whole schedule. Only this changes; the rest of the schedule is sent back as it was read. |
 | 🎯 | Sigen AI strategy preference | Dropdown | Profit Max, Balanced Energy or Self-use First, as in the app. Only in Sigen AI mode: in any other mode, Remote EMS included, it is unavailable and a change is refused. It never changes the operating mode or vacation mode. |
 | 🏖️ | Sigen AI vacation mode | Switch | Tells Sigen AI you are away, like the vacation mode switch in the app. Only where the app offers it, and only in Sigen AI mode: in any other mode, Remote EMS included, it is unavailable and a change is refused. It never changes the operating mode. |
 | 🔌 | Max grid connection current | Number, A | The most current per phase the plant draws from the grid, as in the app's *Grid Settings*. Unknown while no limit is set. Setting it also switches the limit on; switch it off in the app. It can't go above the installer's limit, shown in the `installer_limit` attribute. |
 
 <sub>Read every ten minutes, so a change made in the app can take that long to appear here.</sub>
+
+### Why a setting is unknown
+
+**Allow battery export to grid** and **Peak shaving grid limit** show *unknown* when they have no value, with the reason in the `unknown_reason` attribute:
+
+| `unknown_reason` | What it means |
+| --- | --- |
+| `not_read_yet` | Home Assistant has just started. It is read at the next update. |
+| `read_failed` | mySigen didn't answer. It is read again within ten minutes. |
+| `not_allowed` | The account may not read it. Share the system with **View and Edit** in the mySigen app. |
+| `not_reported` | mySigen answered without this value. |
+| `no_time_slot` | Limit only: the peak shaving schedule has no time slot. Set one up in the app. |
+| `several_time_slots` | Limit only: the schedule has more than one time slot. Change the limits in the app. |
+| `limit_not_reported` | Limit only: the time slot has no limit. |
+
+They are unavailable only when mySigen can't be reached at all.
 
 ## 🔌 Disconnecting from the grid
 
@@ -171,6 +198,7 @@ When mySigen lists a DC charger, its sensors appear by themselves. With **Allow 
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
 | 🔀 | DC charging mode | Dropdown | Charge now at full power, charge on solar surplus only, or charge and let the car supply power (V2X) |
+| ☀️ | Surplus solar goes first to | Dropdown | DC charger or battery: which of them gets surplus solar first, as **Solar Source Priority** in the app. It applies to the whole plant. Unavailable unless mySigen lists both |
 | 🔝 | DC charge limit | Number, % | Charging stops when the car reaches this charge level |
 | 🔒 | Minimum EV charge for V2X | Number, % | The car stops supplying power at this level, so at least this much stays in the car |
 | 🏠 | Allow power from EV (V2X) | Switch | Allow or block the car powering the home, no Remote EMS needed |
@@ -182,6 +210,9 @@ Start and stop charging and the power limits stay in Sigenergy ESS. These settin
 > [!NOTE]
 > **Tried on two chargers so far.** Changing the charging mode, battery boost and its cut-off is confirmed on a real charger, and the V2X state reads correctly. The charge limit, V2X minimum and V2X switch have not been confirmed yet. Have a DC charger? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
+> [!IMPORTANT]
+> **Surplus solar goes first to** is new and not yet tried on a plant with the add-on. mySigen takes this setting only together with the rest of the plant's energy profile, such as export and import limits. The add-on reads the profile right before a change, sends it back with only the order changed, and reads it again. If any other setting differs afterwards, you get an error that names it. Don't change other plant settings in the app at the same moment.
+
 ## 🔋 AC charger
 
 When mySigen lists an AC charger, its sensors appear by themselves. With **Allow battery control** on, you also get these, disabled until you enable them:
@@ -191,11 +222,13 @@ When mySigen lists an AC charger, its sensors appear by themselves. With **Allow
 | 🔀 | AC charging mode | Dropdown | Charge now at full power, charge on solar surplus only, or let Sigen AI decide, as far as the charger offers them |
 | 🔋 | Allow AC battery boost | Switch | The home battery helps charge the car, down to the cut-off level |
 | 🔒 | AC battery boost cut-off | Number, % | Battery boost stops when the home battery reaches this level |
+| ⚡ | Allow AC charging from grid | Switch | The car may also be charged from the grid, up to the max grid power below. mySigen needs a power to switch it on, so set that first |
+| 🎚️ | AC charging max grid power | Number, kW | The most grid power for the car, up to 22 kW. While grid charging is off, mySigen forgets it: the add-on then keeps the value in Home Assistant, sends nothing, and uses it when you switch grid charging on |
 
-Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode and battery boost exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes the levels mySigen allows for the plant, as in the app, or 0 to 100 % when it reports none. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
+Start and stop charging, the power limits and the charger's own readings stay in Sigenergy ESS. Charging mode, battery boost and grid charging exist only in mySigen, so they also work while Remote EMS is on. The cut-off takes the levels mySigen allows for the plant, as in the app, or 0 to 100 % when it reports none. Everything is read every ten minutes, so a change made in the app, and the session energy, can take that long to show.
 
 > [!NOTE]
-> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes and the cut-off have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on one charger.** Changing the charging mode is confirmed. Switching battery boost on was accepted but not applied while the charger was in Sigen AI mode. Boost in the other modes, the cut-off and the two grid charging controls have not been tried. Have an AC charger? Change one thing, check the app, and [tell us →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## 💡 Smart loads
 
@@ -216,12 +249,14 @@ While a switch is enabled, the states are read at every update, so a change made
 
 ## ☀️ PV string names
 
-Names you give your PV strings in the mySigen app, such as *Rear roof*, become the names of the PV string devices in Sigenergy ESS. Their entities follow, so *Sigen Inverter PV1 Voltage* reads *Rear roof Voltage*. No control is needed for this.
+Names you give your PV strings in the mySigen app, such as *Rear roof*, are sent to Sigenergy ESS, which uses them as the names of its PV string devices. Their entities follow, so *Sigen Inverter PV1 Voltage* reads *Rear roof Voltage*. No control is needed for this.
 
-- **Your own names win.** A PV string device you renamed in Home Assistant is never changed.
-- **Each name is applied once.** Clear it in Home Assistant and the default name stays, until you change the name in the app.
+This needs Sigenergy ESS 2.1.2 Beta 2 or later. With an older version no names are sent, and everything else works as usual.
+
+- **Your own names win.** A PV string device you renamed in Home Assistant keeps your name. Clear it to get the name from the app.
+- **Names from earlier versions.** Before 0.2.0 Beta 5 the add-on renamed the devices itself. Those names are handed over to Sigenergy ESS once, so that they follow later changes in the app. Until then they stay as they are.
 - **Nothing else changes.** Entity IDs, history and the devices themselves stay as they are.
-- **Removing a name** in the app, or removing this add-on, gives the device back its default name, unless you renamed it in the meantime.
+- **Removing a name** in the app, or removing this add-on, gives the device back its default name, unless you renamed it yourself.
 
 Names are read when the connection starts and once an hour. The app has names for up to four strings per inverter.
 
@@ -271,15 +306,18 @@ Leave it out if you want another mode after Remote EMS.
 - **Tested on a few plants** in Europe and Australia, all with a Gateway and one with a DC charger. Systems without a Gateway and other regions and models are untested.
 - **One system per account.** If the account starts opening a different system, the connection reloads and checks it against your plant again.
 - **Nine of eleven languages** still need a native speaker's review.
-- **Your password is stored** in Home Assistant so it can sign in again.
+- **Your password and sign-in are stored** in Home Assistant so it can sign in again, also after a restart. Home Assistant backups contain them too, so keep those safe.
 
 ## 🩺 Troubleshooting
 
 | Symptom | What to do |
 | --- | --- |
 | Entities unavailable, Modbus fine | mySigen is unreachable or limiting requests. Wait; Modbus is unaffected. |
+| mySigen asks for an emailed code | Enter it in Home Assistant when you add the connection or are asked to sign in again. The sign-in is then kept, so a restart normally needs no new code. |
 | Repair: *belongs to a different system* | The inverter, sharing or account changed. Reconfigure with an account that has access. |
 | Repair: *not allowed to read* | Share the system with the account with **View and Edit** in the mySigen app. |
+| Repair: *Sigenergy ESS now has the grid voltage and current sensors* | See [Grid voltage and current](#grid-voltage-and-current). |
+| Battery export or the peak shaving grid limit shows *unknown* | The `unknown_reason` attribute says why, see [Why a setting is unknown](#why-a-setting-is-unknown). |
 | A change was refused | The message says why. Nothing was sent. |
 | A confirmed change doesn't show in the app | An app page that was already open shows what it loaded. Leave the page and open it again. |
 | No Storm Watch alert sensor | mySigen shows Storm Watch only in some regions. The sensor appears when it does for your plant. |

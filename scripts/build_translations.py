@@ -1637,12 +1637,432 @@ for _language, (_force, _vpp, _remote, _custom) in _OTHER_MODES.items():
     })
 
 
+# Who gets surplus solar first. Not checked by native speakers yet.
+KEYS.update({
+    "entity.select.solar_priority.name": "n_solar_priority",
+    "entity.select.solar_priority.state.dc_charger": "sp_dc_charger",
+    "entity.select.solar_priority.state.battery": "sp_battery",
+})
+_SOLAR_PRIORITY: dict[str, tuple[str, str, str]] = {
+    "sv": ("Solöverskott går först till", "DC-laddaren", "Batteriet"),
+    "da": ("Soloverskud går først til", "DC-laderen", "Batteriet"),
+    "nb": ("Soloverskudd går først til", "DC-laderen", "Batteriet"),
+    "de": ("Solarüberschuss geht zuerst an", "DC-Ladestation", "Batterie"),
+    "nl": ("Zonneoverschot gaat eerst naar", "DC-lader", "Batterij"),
+    "fr": ("Surplus solaire d'abord vers", "Chargeur DC", "Batterie"),
+    "es": ("El excedente solar va primero a", "Cargador DC", "Batería"),
+    "it": ("Il surplus solare va prima a", "Caricatore DC", "Batteria"),
+    "fi": ("Aurinkoylijäämä menee ensin", "DC-laturille", "Akulle"),
+    "pl": ("Nadwyżka słoneczna trafia najpierw do", "Ładowarka DC", "Bateria"),
+}
+for _language, (_name, _charger, _battery) in _SOLAR_PRIORITY.items():
+    LANGUAGES[_language].update({
+        "n_solar_priority": _name, "sp_dc_charger": _charger, "sp_battery": _battery,
+    })
+
+
+# Peak shaving's reserved battery level and the AC charger's grid charging. Not
+# checked by native speakers yet.
+KEYS.update({
+    "entity.number.peak_shaving_reserved_soc.name": "n_peak_reserved",
+    "entity.switch.ac_charger_allow_grid_charging.name": "n_ac_allow_grid",
+    "entity.number.ac_charger_max_grid_power.name": "n_ac_grid_power",
+})
+_GRID_CHARGING: dict[str, tuple[str, str, str]] = {
+    "sv": ("Reserverad batterinivå för effekttoppsbegränsning", "Tillåt AC-laddning från elnätet",
+           "Max näteffekt för AC-laddning"),
+    "da": ("Reserveret batteriniveau til spidslastbegrænsning", "Tillad AC-opladning fra elnettet",
+           "Maks. neteffekt til AC-opladning"),
+    "nb": ("Reservert batterinivå for effekttoppbegrensning", "Tillat AC-lading fra strømnettet",
+           "Maks. netteffekt for AC-lading"),
+    "de": ("Reservierter Batteriestand für Lastspitzenkappung", "AC-Laden aus dem Netz erlauben",
+           "Max. Netzleistung für AC-Laden"),
+    "nl": ("Gereserveerd batterijniveau voor piekbegrenzing", "AC-laden vanaf het net toestaan",
+           "Max. netvermogen voor AC-laden"),
+    "fr": ("Niveau de batterie réservé à l'écrêtage", "Autoriser la charge AC depuis le réseau",
+           "Puissance réseau max. pour la charge AC"),
+    "es": ("Nivel de batería reservado para recorte de picos", "Permitir carga AC desde la red",
+           "Potencia máx. de red para carga AC"),
+    "it": ("Livello batteria riservato alla riduzione picchi", "Consenti ricarica AC dalla rete",
+           "Potenza max di rete per ricarica AC"),
+    "fi": ("Huipputehon leikkaukseen varattu akun taso", "Salli AC-lataus verkosta",
+           "AC-latauksen suurin verkkoteho"),
+    "pl": ("Rezerwa baterii na ograniczanie szczytów",
+           "Zezwól na ładowanie AC z sieci", "Maks. moc z sieci dla ładowania AC"),
+}
+for _language, (_reserved, _allow, _power) in _GRID_CHARGING.items():
+    LANGUAGES[_language].update({
+        "n_peak_reserved": _reserved, "n_ac_allow_grid": _allow, "n_ac_grid_power": _power,
+    })
+
+
+# The notice that Sigenergy ESS has the grid sensors, and why a setting has no
+# value. Not checked by native speakers yet.
+_REASONS = ("not_read_yet", "read_failed", "not_allowed", "not_reported")
+_LIMIT_REASONS = (*_REASONS, "no_time_slot", "several_time_slots", "limit_not_reported")
+KEYS.update({
+    "issues.grid_sensors_in_modbus.title": "i_grid_title",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.title": "i_grid_step",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.description": "i_grid_desc",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.menu_options.remove": "i_grid_remove",
+    "issues.grid_sensors_in_modbus.fix_flow.step.init.menu_options.keep": "i_grid_keep",
+    "issues.grid_sensors_in_modbus.fix_flow.abort.sensors_kept": "i_grid_kept",
+})
+for _entity, _names in (
+    ("switch.battery_export", _REASONS), ("number.peak_shaving_limit", _LIMIT_REASONS),
+):
+    _attribute = f"entity.{_entity}.state_attributes.unknown_reason"
+    KEYS[f"{_attribute}.name"] = "why_unknown"
+    KEYS.update({f"{_attribute}.state.{_reason}": f"why_{_reason}" for _reason in _names})
+_GRID_NOTICE: dict[str, tuple[str, ...]] = {
+    # title, question, intro, three steps, closing line, the two choices, result of keeping.
+    "sv": (
+        "Sigenergy ESS har nu sensorerna för nätspänning och nätström för {name}",
+        "Ta bort de dubbla nätsensorerna?",
+        "Från version 2.1.0 läser Sigenergy ESS nätspänning och nätström per fas lokalt via Modbus, så dessa sex mySigen-sensorer är dubbletter:",
+        "Aktivera de Sigenergy ESS-sensorer du vill ha. De är inaktiverade från början.",
+        "Använd dem i dina paneler och automationer i stället. Historiken flyttas inte.",
+        "Välj sedan om de sex mySigen-sensorerna ska tas bort eller behållas. Behåller du dem kommer notisen inte tillbaka.",
+        "Inget tas bort förrän du väljer.",
+        "Ta bort de sex mySigen-sensorerna",
+        "Behåll dem och ignorera notisen",
+        "De sex mySigen-sensorerna är kvar. Ändrar du dig kan du visa ignorerade reparationer och öppna notisen igen.",
+    ),
+    "da": (
+        "Sigenergy ESS har nu sensorerne for netspænding og netstrøm for {name}",
+        "Fjern de dobbelte netsensorer?",
+        "Fra version 2.1.0 læser Sigenergy ESS netspænding og netstrøm pr. fase lokalt via Modbus, så disse seks mySigen-sensorer er dubletter:",
+        "Aktivér de Sigenergy ESS-sensorer, du vil have. De er deaktiveret fra starten.",
+        "Brug dem i dine dashboards og automatiseringer i stedet. Historikken flyttes ikke.",
+        "Vælg derefter, om de seks mySigen-sensorer skal fjernes eller beholdes. Beholder du dem, kommer beskeden ikke igen.",
+        "Intet fjernes, før du vælger.",
+        "Fjern de seks mySigen-sensorer",
+        "Behold dem, og ignorer beskeden",
+        "De seks mySigen-sensorer bliver. Fortryder du, kan du vise ignorerede reparationer og åbne beskeden igen.",
+    ),
+    "nb": (
+        "Sigenergy ESS har nå sensorene for nettspenning og nettstrøm for {name}",
+        "Fjerne de doble nettsensorene?",
+        "Fra versjon 2.1.0 leser Sigenergy ESS nettspenning og nettstrøm per fase lokalt via Modbus, så disse seks mySigen-sensorene er duplikater:",
+        "Aktiver de Sigenergy ESS-sensorene du vil ha. De er deaktivert fra starten.",
+        "Bruk dem i dashbord og automasjoner i stedet. Historikken flyttes ikke.",
+        "Velg deretter om de seks mySigen-sensorene skal fjernes eller beholdes. Beholder du dem, kommer ikke varselet tilbake.",
+        "Ingenting fjernes før du velger.",
+        "Fjern de seks mySigen-sensorene",
+        "Behold dem og ignorer varselet",
+        "De seks mySigen-sensorene blir værende. Ombestemmer du deg, kan du vise ignorerte reparasjoner og åpne varselet igjen.",
+    ),
+    "de": (
+        "Sigenergy ESS hat jetzt die Sensoren für Netzspannung und Netzstrom von {name}",
+        "Die doppelten Netzsensoren entfernen?",
+        "Ab Version 2.1.0 liest Sigenergy ESS Netzspannung und Netzstrom jeder Phase lokal über Modbus, daher sind diese sechs mySigen-Sensoren doppelt:",
+        "Aktiviere die gewünschten Sensoren von Sigenergy ESS. Sie sind anfangs deaktiviert.",
+        "Verwende sie stattdessen in deinen Dashboards und Automationen. Der Verlauf wird nicht übernommen.",
+        "Wähle danach, ob die sechs mySigen-Sensoren entfernt oder behalten werden. Wenn du sie behältst, erscheint dieser Hinweis nicht wieder.",
+        "Vor deiner Auswahl wird nichts entfernt.",
+        "Die sechs mySigen-Sensoren entfernen",
+        "Behalten und diesen Hinweis ignorieren",
+        "Die sechs mySigen-Sensoren bleiben. Wenn du es dir anders überlegst, zeige die ignorierten Reparaturen an und öffne diesen Hinweis erneut.",
+    ),
+    "nl": (
+        "Sigenergy ESS heeft nu de sensoren voor netspanning en netstroom van {name}",
+        "De dubbele netsensoren verwijderen?",
+        "Vanaf versie 2.1.0 leest Sigenergy ESS netspanning en netstroom per fase lokaal via Modbus, dus deze zes mySigen-sensoren zijn dubbel:",
+        "Schakel de gewenste sensoren van Sigenergy ESS in. Ze zijn eerst uitgeschakeld.",
+        "Gebruik die in je dashboards en automatiseringen. De geschiedenis wordt niet overgezet.",
+        "Kies daarna of je de zes mySigen-sensoren verwijdert of houdt. Als je ze houdt, komt deze melding niet terug.",
+        "Er wordt niets verwijderd totdat je kiest.",
+        "De zes mySigen-sensoren verwijderen",
+        "Houden en deze melding negeren",
+        "De zes mySigen-sensoren blijven. Bedenk je je, toon dan de genegeerde reparaties en open deze melding opnieuw.",
+    ),
+    "fr": (
+        "Sigenergy ESS dispose maintenant des capteurs de tension et de courant du réseau de {name}",
+        "Supprimer les capteurs réseau en double ?",
+        "À partir de la version 2.1.0, Sigenergy ESS lit la tension et le courant du réseau de chaque phase en local via Modbus. Ces six capteurs mySigen font donc double emploi :",
+        "Activez les capteurs Sigenergy ESS souhaités. Ils sont désactivés au départ.",
+        "Utilisez-les à la place dans vos tableaux de bord et automatisations. L'historique n'est pas repris.",
+        "Choisissez ensuite de supprimer les six capteurs mySigen ou de les garder. Si vous les gardez, cet avis ne reviendra pas.",
+        "Rien n'est supprimé avant votre choix.",
+        "Supprimer les six capteurs mySigen",
+        "Les garder et ignorer cet avis",
+        "Les six capteurs mySigen restent. Si vous changez d'avis, affichez les réparations ignorées et rouvrez cet avis.",
+    ),
+    "es": (
+        "Sigenergy ESS ya tiene los sensores de tensión y corriente de red de {name}",
+        "¿Eliminar los sensores de red duplicados?",
+        "Desde la versión 2.1.0, Sigenergy ESS lee la tensión y la corriente de red de cada fase localmente por Modbus, así que estos seis sensores de mySigen están duplicados:",
+        "Activa los sensores de Sigenergy ESS que quieras. Al principio están desactivados.",
+        "Úsalos en tus paneles y automatizaciones. El historial no se traslada.",
+        "Después elige si quieres eliminar los seis sensores de mySigen o conservarlos. Si los conservas, este aviso no volverá.",
+        "No se elimina nada hasta que elijas.",
+        "Eliminar los seis sensores de mySigen",
+        "Conservarlos e ignorar este aviso",
+        "Los seis sensores de mySigen se conservan. Si cambias de idea, muestra las reparaciones ignoradas y vuelve a abrir este aviso.",
+    ),
+    "it": (
+        "Sigenergy ESS ha ora i sensori di tensione e corrente di rete di {name}",
+        "Rimuovere i sensori di rete duplicati?",
+        "Dalla versione 2.1.0 Sigenergy ESS legge tensione e corrente di rete di ogni fase localmente via Modbus, quindi questi sei sensori mySigen sono duplicati:",
+        "Abilita i sensori Sigenergy ESS che vuoi. All'inizio sono disabilitati.",
+        "Usali nelle plance e nelle automazioni. Lo storico non viene trasferito.",
+        "Poi scegli se rimuovere i sei sensori mySigen o tenerli. Se li tieni, questo avviso non tornerà.",
+        "Nulla viene rimosso finché non scegli.",
+        "Rimuovi i sei sensori mySigen",
+        "Tienili e ignora questo avviso",
+        "I sei sensori mySigen restano. Se cambi idea, mostra le riparazioni ignorate e riapri questo avviso.",
+    ),
+    "fi": (
+        "Sigenergy ESS sisältää nyt kohteen {name} verkkojännitteen ja verkkovirran anturit",
+        "Poistetaanko päällekkäiset verkkoanturit?",
+        "Versiosta 2.1.0 alkaen Sigenergy ESS lukee kunkin vaiheen verkkojännitteen ja verkkovirran paikallisesti Modbusin kautta, joten nämä kuusi mySigen-anturia ovat päällekkäisiä:",
+        "Ota haluamasi Sigenergy ESS -anturit käyttöön. Ne ovat aluksi pois käytöstä.",
+        "Käytä niitä kojelaudoissa ja automaatioissa. Historiaa ei siirretä.",
+        "Valitse sitten, poistetaanko kuusi mySigen-anturia vai säilytetäänkö ne. Jos säilytät ne, tämä ilmoitus ei palaa.",
+        "Mitään ei poisteta ennen valintaasi.",
+        "Poista kuusi mySigen-anturia",
+        "Säilytä ne ja ohita tämä ilmoitus",
+        "Kuusi mySigen-anturia säilyvät. Jos muutat mielesi, näytä ohitetut korjaukset ja avaa tämä ilmoitus uudelleen.",
+    ),
+    "pl": (
+        "Sigenergy ESS ma teraz czujniki napięcia i prądu sieci dla {name}",
+        "Usunąć zduplikowane czujniki sieci?",
+        "Od wersji 2.1.0 Sigenergy ESS odczytuje napięcie i prąd sieci każdej fazy lokalnie przez Modbus, więc te sześć czujników mySigen to duplikaty:",
+        "Włącz wybrane czujniki Sigenergy ESS. Początkowo są wyłączone.",
+        "Używaj ich w pulpitach i automatyzacjach. Historia nie jest przenoszona.",
+        "Następnie wybierz, czy usunąć sześć czujników mySigen, czy je zachować. Jeśli je zachowasz, to powiadomienie nie wróci.",
+        "Nic nie zostanie usunięte, dopóki nie wybierzesz.",
+        "Usuń sześć czujników mySigen",
+        "Zachowaj je i zignoruj to powiadomienie",
+        "Sześć czujników mySigen pozostaje. Jeśli zmienisz zdanie, pokaż zignorowane naprawy i otwórz to powiadomienie ponownie.",
+    ),
+}
+_UNKNOWN: dict[str, tuple[str, ...]] = {
+    # the attribute's name, then _LIMIT_REASONS in order.
+    "sv": (
+        "Varför okänd",
+        "Inte läst än",
+        "Läsningen från mySigen misslyckades",
+        "Kontot får inte läsa värdet",
+        "mySigen angav inget värde",
+        "Schemat har ingen tidslucka",
+        "Schemat har flera tidsluckor",
+        "Tidsluckan har ingen gräns",
+    ),
+    "da": (
+        "Hvorfor ukendt",
+        "Ikke læst endnu",
+        "Læsningen fra mySigen mislykkedes",
+        "Kontoen må ikke læse værdien",
+        "mySigen angav ingen værdi",
+        "Planen har intet tidsrum",
+        "Planen har flere tidsrum",
+        "Tidsrummet har ingen grænse",
+    ),
+    "nb": (
+        "Hvorfor ukjent",
+        "Ikke lest ennå",
+        "Lesingen fra mySigen mislyktes",
+        "Kontoen har ikke lov til å lese verdien",
+        "mySigen oppga ingen verdi",
+        "Planen har ingen tidsluke",
+        "Planen har flere tidsluker",
+        "Tidsluken har ingen grense",
+    ),
+    "de": (
+        "Warum unbekannt",
+        "Noch nicht gelesen",
+        "Das Lesen aus mySigen ist fehlgeschlagen",
+        "Das Konto darf den Wert nicht lesen",
+        "mySigen hat keinen Wert gemeldet",
+        "Der Zeitplan hat kein Zeitfenster",
+        "Der Zeitplan hat mehrere Zeitfenster",
+        "Das Zeitfenster hat keine Grenze",
+    ),
+    "nl": (
+        "Waarom onbekend",
+        "Nog niet gelezen",
+        "Het lezen uit mySigen is mislukt",
+        "Het account mag de waarde niet lezen",
+        "mySigen gaf geen waarde door",
+        "Het schema heeft geen tijdvak",
+        "Het schema heeft meerdere tijdvakken",
+        "Het tijdvak heeft geen limiet",
+    ),
+    "fr": (
+        "Raison de l'état inconnu",
+        "Pas encore lu",
+        "La lecture depuis mySigen a échoué",
+        "Le compte n'est pas autorisé à le lire",
+        "mySigen n'a pas indiqué de valeur",
+        "Le programme n'a aucun créneau horaire",
+        "Le programme a plusieurs créneaux horaires",
+        "Le créneau horaire n'a pas de limite",
+    ),
+    "es": (
+        "Motivo de desconocido",
+        "Aún no leído",
+        "La lectura de mySigen ha fallado",
+        "La cuenta no tiene permiso para leerlo",
+        "mySigen no ha indicado ningún valor",
+        "La programación no tiene ninguna franja horaria",
+        "La programación tiene varias franjas horarias",
+        "La franja horaria no tiene límite",
+    ),
+    "it": (
+        "Perché sconosciuto",
+        "Non ancora letto",
+        "La lettura da mySigen non è riuscita",
+        "L'account non può leggere il valore",
+        "mySigen non ha indicato un valore",
+        "Il programma non ha fasce orarie",
+        "Il programma ha più fasce orarie",
+        "La fascia oraria non ha un limite",
+    ),
+    "fi": (
+        "Miksi tuntematon",
+        "Ei vielä luettu",
+        "Luku mySigenistä epäonnistui",
+        "Tilillä ei ole oikeutta lukea arvoa",
+        "mySigen ei ilmoittanut arvoa",
+        "Aikataulussa ei ole aikaväliä",
+        "Aikataulussa on useita aikavälejä",
+        "Aikavälillä ei ole rajaa",
+    ),
+    "pl": (
+        "Dlaczego nieznany",
+        "Jeszcze nie odczytano",
+        "Odczyt z mySigen nie powiódł się",
+        "Konto nie ma uprawnień do odczytu",
+        "mySigen nie podał wartości",
+        "Harmonogram nie ma przedziału czasowego",
+        "Harmonogram ma kilka przedziałów czasowych",
+        "Przedział czasowy nie ma limitu",
+    ),
+}
+for _language, _texts in _GRID_NOTICE.items():
+    _title, _step, _intro, _s1, _s2, _s3, _end, _remove, _keep, _kept = _texts
+    LANGUAGES[_language].update({
+        "i_grid_title": _title, "i_grid_step": _step,
+        "i_grid_remove": _remove, "i_grid_keep": _keep, "i_grid_kept": _kept,
+        "i_grid_desc": f"{_intro}\n\n{{sensors}}\n\n1. {_s1}\n2. {_s2}\n3. {_s3}\n\n{_end}",
+    })
+for _language, (_name, *_texts) in _UNKNOWN.items():
+    LANGUAGES[_language]["why_unknown"] = _name
+    LANGUAGES[_language].update(
+        {f"why_{_reason}": _text for _reason, _text in zip(_LIMIT_REASONS, _texts, strict=True)}
+    )
+
+
+# The code mySigen emails at sign-in. Not checked by native speakers yet.
+KEYS.update({
+    "config.step.code.title": "code_title",
+    "config.step.code.description": "code_desc",
+    "config.step.code.data.code": "code",
+    "config.error.invalid_code": "e_code",
+    "config.error.code_expired": "e_code_expired",
+})
+_EMAILED_CODE: dict[str, tuple[str, str, str, str, str, str]] = {
+    "sv": (
+        "Ange koden från mySigen",
+        "mySigen har mejlat en kod till {username}. Ange den inom några minuter. Om du har fått flera ska du använda den senaste.",
+        "Kod",
+        "mySigen godtog inte koden. Använd koden från det senaste mejlet.",
+        "Koden gäller inte längre. Skicka igen för att få en ny.",
+        "mySigen kan sedan mejla en kod till den adressen.",
+    ),
+    "da": (
+        "Angiv koden fra mySigen",
+        "mySigen har sendt en kode på e-mail til {username}. Angiv den inden for få minutter. Hvis du har fået flere, skal du bruge den seneste.",
+        "Kode",
+        "mySigen accepterede ikke koden. Brug koden fra den seneste e-mail.",
+        "Koden gælder ikke længere. Send igen for at få en ny.",
+        "mySigen kan derefter sende en kode til den adresse på e-mail.",
+    ),
+    "nb": (
+        "Oppgi koden fra mySigen",
+        "mySigen har sendt en kode på e-post til {username}. Oppgi den innen noen minutter. Bruk den nyeste hvis du har fått flere.",
+        "Kode",
+        "mySigen godtok ikke koden. Bruk koden fra den nyeste e-posten.",
+        "Koden er ikke lenger gyldig. Send inn på nytt for å få en ny.",
+        "mySigen kan deretter sende en kode på e-post til den adressen.",
+    ),
+    "de": (
+        "Code von mySigen eingeben",
+        "mySigen hat einen Code per E-Mail an {username} gesendet. Gib ihn innerhalb weniger Minuten ein. Wenn du mehrere erhalten hast, verwende den neuesten.",
+        "Code",
+        "mySigen hat den Code nicht akzeptiert. Verwende den Code aus der neuesten E-Mail.",
+        "Der Code ist nicht mehr gültig. Sende das Formular erneut ab, um einen neuen zu erhalten.",
+        "mySigen sendet danach eventuell einen Code per E-Mail an diese Adresse.",
+    ),
+    "nl": (
+        "Voer de code van mySigen in",
+        "mySigen heeft een code gemaild naar {username}. Voer die binnen enkele minuten in. Gebruik de nieuwste als je er meer hebt ontvangen.",
+        "Code",
+        "mySigen accepteerde de code niet. Gebruik de code uit de nieuwste e-mail.",
+        "De code is niet meer geldig. Verzend opnieuw om een nieuwe te krijgen.",
+        "mySigen kan daarna een code naar dat adres mailen.",
+    ),
+    "fr": (
+        "Saisissez le code de mySigen",
+        "mySigen a envoyé un code par e-mail à {username}. Saisissez-le dans les prochaines minutes. Si vous en avez reçu plusieurs, utilisez le plus récent.",
+        "Code",
+        "mySigen n'a pas accepté le code. Utilisez celui de l'e-mail le plus récent.",
+        "Le code n'est plus valable. Validez à nouveau pour en recevoir un autre.",
+        "mySigen peut ensuite envoyer un code par e-mail à cette adresse.",
+    ),
+    "es": (
+        "Introduce el código de mySigen",
+        "mySigen ha enviado un código por correo a {username}. Introdúcelo en unos minutos. Si has recibido varios, usa el más reciente.",
+        "Código",
+        "mySigen no aceptó el código. Usa el del correo más reciente.",
+        "El código ya no es válido. Envía el formulario de nuevo para recibir otro.",
+        "Después, mySigen puede enviar un código por correo a esa dirección.",
+    ),
+    "it": (
+        "Inserisci il codice di mySigen",
+        "mySigen ha inviato un codice via e-mail a {username}. Inseriscilo entro pochi minuti. Se ne hai ricevuti diversi, usa il più recente.",
+        "Codice",
+        "mySigen non ha accettato il codice. Usa quello dell'e-mail più recente.",
+        "Il codice non è più valido. Invia di nuovo per riceverne un altro.",
+        "mySigen potrebbe poi inviare un codice via e-mail a quell'indirizzo.",
+    ),
+    "fi": (
+        "Anna mySigenin koodi",
+        "mySigen on lähettänyt koodin sähköpostitse osoitteeseen {username}. Anna se muutaman minuutin kuluessa. Jos sait useita, käytä uusinta.",
+        "Koodi",
+        "mySigen ei hyväksynyt koodia. Käytä uusimman sähköpostin koodia.",
+        "Koodi ei ole enää voimassa. Lähetä uudelleen, niin saat uuden.",
+        "mySigen voi sitten lähettää koodin sähköpostitse tähän osoitteeseen.",
+    ),
+    "pl": (
+        "Wpisz kod z mySigen",
+        "mySigen wysłał kod e-mailem na adres {username}. Wpisz go w ciągu kilku minut. Jeśli masz kilka kodów, użyj najnowszego.",
+        "Kod",
+        "mySigen nie zaakceptował kodu. Użyj kodu z najnowszego e-maila.",
+        "Kod nie jest już ważny. Wyślij formularz ponownie, aby otrzymać nowy.",
+        "mySigen może następnie wysłać kod e-mailem na ten adres.",
+    ),
+}
+for _language, (_title, _desc, _code, _refused, _expired, _reauth) in _EMAILED_CODE.items():
+    LANGUAGES[_language].update({
+        "code_title": _title, "code_desc": _desc, "code": _code,
+        "e_code": _refused, "e_code_expired": _expired,
+        "reauth_desc": f"{LANGUAGES[_language]['reauth_desc']} {_reauth}",
+    })
+
+
 def _flatten(node, prefix=""):
     if isinstance(node, dict):
         for key, value in node.items():
             yield from _flatten(value, f"{prefix}{key}.")
     else:
         yield prefix[:-1]
+
+
+def _is_entity_name(key: str) -> bool:
+    """An entity's own name, not the name of one of its attributes."""
+    return key.startswith("entity.") and key.endswith(".name") and ".state_attributes." not in key
 
 
 def _text(table: dict[str, str], name: str) -> str:
@@ -1664,7 +2084,7 @@ def build() -> None:
             for part in parents:
                 node = node.setdefault(part, {})
             node[leaf] = _text(table, KEYS[key])
-            if key.startswith("entity.") and key.endswith(".name"):
+            if _is_entity_name(key):
                 node[leaf] += SUFFIX
         (TRANSLATIONS / f"{language}.json").write_text(
             json.dumps(result, indent=2, ensure_ascii=False) + "\n",
