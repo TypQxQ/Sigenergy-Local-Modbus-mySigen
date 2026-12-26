@@ -440,7 +440,7 @@ class BatteryModuleSensor(MySigenEntity, SensorEntity):
         super().__init__(
             coordinator, key, unique_key=f"battery_{module.serial}_{spec.reading}"
         )
-        # The module's own device, registered to the Modbus plant's entry.
+        # The module's own device, which setup has registered.
         self.device_entry = device
         self._serial = module.serial
         self._spec = spec

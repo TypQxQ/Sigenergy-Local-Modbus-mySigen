@@ -156,6 +156,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if plant_entry is None or plant_entry.domain != MODBUS_DOMAIN:
         _raise_link_issue(hass, entry, "plant_missing")
 
+    # Before anything that can fail, so that Home Assistant removes the
+    # modules with this entry also when mySigen can't be reached.
+    _take_over_module_devices(hass, entry, plant_entry_id)
     coordinator = MySigenCoordinator(hass, entry)
 
     # Send nothing while mySigen has asked for fewer requests. The wait is
@@ -207,7 +210,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.debug("mySigen device tree read failed: %s", err)
             modules = ()
     coordinator.modules = ModuleReader(modules)
-    _remove_old_devices(hass, entry, plant_entry_id, modules)
+    _remove_old_devices(hass, entry, modules)
 
     # Smart loads get a mode sensor always, and a switch while control is on.
     smart_loads_known = False
@@ -306,39 +309,55 @@ def _module_identifiers(entry: ConfigEntry, device: dr.DeviceEntry) -> set[str]:
     }
 
 
-def _remove_old_devices(
-    hass: HomeAssistant, entry: ConfigEntry, plant_entry_id: str, modules: tuple
+def _take_over_module_devices(
+    hass: HomeAssistant, entry: ConfigEntry, plant_entry_id: str
 ) -> None:
+    """Move module devices that versions before 0.2.0b5 gave the Modbus plant.
+
+    A moved device keeps its ID, and with it the name, area and labels the
+    user gave it, and its entities with their IDs and history.
+    """
+    registry = dr.async_get(hass)
+    own = {
+        ident
+        for device in dr.async_entries_for_config_entry(registry, entry.entry_id)
+        for ident in _module_identifiers(entry, device)
+    }
+    for device in dr.async_entries_for_config_entry(registry, plant_entry_id):
+        ours = _module_identifiers(entry, device)
+        if not ours:
+            continue
+        if ours & own:
+            # An older version ran again after the move and made a second one.
+            registry.async_remove_device(device.id)
+        else:
+            registry.async_update_device(device.id, new_config_entry_id=entry.entry_id)
+
+
+def _remove_old_devices(hass: HomeAssistant, entry: ConfigEntry, modules: tuple) -> None:
     """Remove devices this entry no longer provides.
 
-    This add-on owns no devices: everything, the battery module devices
-    included, is registered to the Modbus plant's entry. Any device of this
-    entry is left over from an earlier version. A module device is removed
-    only when mySigen lists modules and not this one: an empty list is more
-    likely a passing fault.
+    Only the battery modules are devices of this entry; any other is left
+    over from an earlier version. A module device is removed only when
+    mySigen lists modules and not this one: an empty list is more likely a
+    passing fault.
     """
     keep = {module_identifier(entry.entry_id, module.serial) for module in modules}
     registry = dr.async_get(hass)
     for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
-        registry.async_remove_device(device.id)
-    if not modules:
-        return
-    for device in dr.async_entries_for_config_entry(registry, plant_entry_id):
         ours = _module_identifiers(entry, device)
-        if ours and not ours & keep:
+        if not ours or (modules and not ours & keep):
             registry.async_remove_device(device.id)
 
 
 async def _async_place_module_devices(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: MySigenCoordinator, language: str
 ) -> None:
-    """Register each battery module's device to the Modbus plant's entry.
+    """Register each battery module as a device of this entry.
 
-    The module devices then show with the plant and its inverters under
-    Sigenergy ESS, like every other device the add-on's entities are on.
-    Home Assistant translates device names only for the integration that
-    creates the device, so the name is taken from this add-on's own
-    translations here.
+    It is linked to its inverter, a device of Sigenergy ESS. The name follows
+    the entity name language, which Home Assistant's own device translation
+    would not.
     """
     plant_entry_id = entry.data[CONF_PLANT_ENTRY_ID]
     names = await async_get_translations(hass, language, "device", {DOMAIN})
@@ -371,7 +390,7 @@ async def _async_place_module_devices(
             if value
         }
         coordinator.module_devices[module.serial] = registry.async_get_or_create(
-            config_entry_id=plant_entry_id,
+            config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, module_identifier(entry.entry_id, module.serial))},
             name=template.replace("{position}", module.position or str(index)),
             manufacturer="Sigenergy",
@@ -382,20 +401,10 @@ async def _async_place_module_devices(
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Forget the state kept for a removed connection.
-
-    The battery module devices belong to the Modbus plant's entry, so Home
-    Assistant does not remove them with this one.
-    """
+    """Forget the state kept for a removed connection."""
     for key in (entry.entry_id, f"{entry.entry_id}_sign_in"):
         hass.data.get(DOMAIN, {}).pop(key, None)
     await SavedSignIn(hass, entry.data[CONF_PLANT_ENTRY_ID]).async_remove()
-    registry = dr.async_get(hass)
-    # Iterate the devices; using them as a mapping is deprecated and stops
-    # working in Home Assistant 2027.9.
-    for device in list(registry.devices):
-        if _module_identifiers(entry, device):
-            registry.async_remove_device(device.id)
     # PV string devices belong to Sigenergy ESS: give back their default
     # names where the name is still the one this add-on set.
     await async_restore_pv_names(hass, PvNameStore(hass, entry.entry_id, DOMAIN))

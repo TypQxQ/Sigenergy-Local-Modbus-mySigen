@@ -69,7 +69,7 @@ The 1-minute max and min, the phase sequence and the generator readings stay in 
 
 ## 🔋 Battery modules
 
-Sigenergy ESS reads each inverter's battery as a whole. mySigen also knows each **battery module**, so every module gets a device of its own, **Sigen battery module 1**, 2 and so on, under its inverter and listed with the other Sigenergy ESS devices. They appear by themselves when mySigen lists modules, and go away when you remove the add-on.
+Sigenergy ESS reads each inverter's battery as a whole. mySigen also knows each **battery module**, so every module gets a device of its own, **Sigen battery module 1**, 2 and so on, listed under this add-on and connected via its inverter. They appear by themselves when mySigen lists modules, and go away when you remove the add-on.
 
 | | Entity | What it shows |
 | :-: | --- | --- |

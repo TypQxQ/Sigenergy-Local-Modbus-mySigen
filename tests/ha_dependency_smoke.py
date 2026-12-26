@@ -333,6 +333,79 @@ async def check_profiles_and_grid_charging(hass):
         assert power.available and power.native_value == shown
 
 
+async def check_module_devices(hass):
+    """Modules move from the plant's entry to the add-on's with everything kept."""
+    addon = importlib.import_module(PACKAGE)
+    const = importlib.import_module(f"{PACKAGE}.const")
+    modules = importlib.import_module(f"{PACKAGE}.modules")
+    devices, entities = dr.async_get(hass), er.async_get(hass)
+    plant = config_entry("sigen", "01PLANTM", "Plant", {})
+    entry = config_entry(const.DOMAIN, "01MODULES", "My plant", {const.CONF_PLANT_ENTRY_ID: "01PLANTM"})
+    for item in (plant, entry):
+        hass.config_entries._entries[item.entry_id] = item
+    inverter = devices.async_get_or_create(
+        config_entry_id="01PLANTM", identifiers={("sigen", "01PLANTM_inverter")},
+        name="Sigen Inverter", serial_number="INV1",
+    )
+
+    def identifiers(serial):
+        return {(const.DOMAIN, modules.module_identifier("01MODULES", serial))}
+
+    def make_old(serial):
+        device = devices.async_get_or_create(
+            config_entry_id="01PLANTM", identifiers=identifiers(serial),
+            name=f"Sigen battery module {serial}", via_device_id=inverter.id,
+        )
+        entity = entities.async_get_or_create(
+            "sensor", const.DOMAIN, f"01MODULES_battery_{serial}_soc", config_entry=entry,
+            device_id=device.id, suggested_object_id=f"module_{serial}_soc_mysigen",
+        )
+        return device, entity
+
+    def owned(entry_id):
+        return {device.id for device in dr.async_entries_for_config_entry(devices, entry_id)}
+
+    old = {serial: make_old(serial) for serial in ("A", "B")}
+    first, entity = old["A"]
+    devices.async_update_device(first.id, name_by_user="Bottom")
+    entities.async_update_entity(entity.entity_id, new_entity_id="sensor.my_own_id")
+    addon._take_over_module_devices(hass, entry, "01PLANTM")
+    await hass.async_block_till_done()
+    assert owned("01PLANTM") == {inverter.id}
+    assert owned("01MODULES") == {device.id for device, _ in old.values()}
+
+    # The normal registration finds the moved ones and changes nothing else.
+    listed = [SimpleNamespace(serial=s, position=s, inverter_serial="INV1") for s in ("A", "B")]
+    coordinator = SimpleNamespace(
+        modules=SimpleNamespace(modules=listed, data={modules.INFO: {}}), module_devices={})
+    addon._remove_old_devices(hass, entry, tuple(listed))
+    await addon._async_place_module_devices(hass, entry, coordinator, "en")
+    await hass.async_block_till_done()
+    moved = devices.async_get(first.id)
+    assert coordinator.module_devices["A"].id == first.id
+    assert (moved.name_by_user, moved.via_device_id) == ("Bottom", inverter.id)
+    kept = entities.async_get("sensor.my_own_id")
+    assert (kept.id, kept.device_id) == (entity.id, first.id)
+
+    # An older version ran in between and made a second device for A.
+    duplicate, _ = make_old("A")
+    assert duplicate.id != first.id
+    entities.async_update_entity("sensor.my_own_id", device_id=duplicate.id)
+    addon._take_over_module_devices(hass, entry, "01PLANTM")
+    await hass.async_block_till_done()
+    assert devices.async_get(duplicate.id) is None and entities.async_get("sensor.my_own_id")
+
+    # No modules listed is taken as a fault; a list without B removes B.
+    addon._remove_old_devices(hass, entry, ())
+    assert len(owned("01MODULES")) == 2
+    addon._remove_old_devices(hass, entry, tuple(listed[:1]))
+    assert owned("01MODULES") == {first.id}
+
+    # Home Assistant itself removes the rest with the entry, not the inverter.
+    devices.async_clear_config_entry("01MODULES")
+    assert not owned("01MODULES") and devices.async_get(inverter.id)
+
+
 async def check_saved_sign_in(hass, folder):
     """Kept in a private file, for one account only, and gone when removed."""
     sign_in = importlib.import_module(f"{PACKAGE}.sign_in")
@@ -416,6 +489,7 @@ async def main():
         await check_solar_priority(hass)
         await check_profiles_and_grid_charging(hass)
         await check_saved_sign_in(hass, folder)
+        await check_module_devices(hass)
         await hass.async_stop(force=True)
     print("Add-on imports, forms and action schemas pass on Home Assistant")
 

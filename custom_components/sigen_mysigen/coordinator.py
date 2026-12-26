@@ -231,7 +231,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.pv_name_counts: dict[str, int] = {}
         # Battery modules; set up once the device tree has been read.
         self.modules = ModuleReader(())
-        # Serial -> the module's device, registered to the Modbus plant entry.
+        # Serial -> the module's device.
         self.module_devices: dict[str, dr.DeviceEntry] = {}
         # None until mySigen has answered: True with readings, False without.
         # While False the Gateway is asked once an hour, not on every poll.
