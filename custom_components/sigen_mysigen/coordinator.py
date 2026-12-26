@@ -231,7 +231,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self._storm_read_at = float("-inf")
         self._storm_failures = 0
         # PV string names that earlier versions set, until handed over.
-        self.pv_name_store = PvNameStore(hass, entry.entry_id, DOMAIN)
+        self.pv_name_store = PvNameStore(
+            hass, entry.entry_id, entry.data[CONF_PLANT_ENTRY_ID], DOMAIN
+        )
         # Inverters whose names were read the last time, with how many names.
         self.pv_name_counts: dict[str, int] = {}
         # Whether Sigenergy ESS took them; None before the first attempt.

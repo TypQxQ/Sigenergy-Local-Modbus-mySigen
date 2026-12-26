@@ -432,7 +432,7 @@ async def check_pv_string_names(hass):
         # As a version before 0.2.0b5 left it.
         devices.async_update_device(strings[serial], name_by_user=f"Old {serial}")
     earlier = {strings["inv1"]: "Old inv1", strings["inv2"]: "Old inv2", "gone": "Old"}
-    store = pv_names.PvNameStore(hass, "01PVNAMES", const.DOMAIN)
+    store = pv_names.PvNameStore(hass, "01PVNAMES", "01PLANTP", const.DOMAIN)
     await store._store.async_save({"applied": earlier, "offered": earlier})
 
     reads = []
@@ -478,14 +478,25 @@ async def check_pv_string_names(hass):
         "config_entry_id": "01PLANTP", "names": {"inv1": {1: "Rear roof"}},
         "previous_names": {"inv1": {1: "Old inv1"}},
     }
-    fresh = pv_names.PvNameStore(hass, "01PVNAMES", const.DOMAIN)
+    fresh = pv_names.PvNameStore(hass, "01PVNAMES", "01PLANTP", const.DOMAIN)
     assert await fresh.async_load() == {strings["inv2"]: "Old inv2"}
     await update()
     assert calls.pop()["previous_names"] == {"inv2": {1: "Old inv2"}}
     await update()
     assert "previous_names" not in calls.pop()
-    fresh = pv_names.PvNameStore(hass, "01PVNAMES", const.DOMAIN)
+    fresh = pv_names.PvNameStore(hass, "01PVNAMES", "01PLANTP", const.DOMAIN)
     assert await fresh.async_load() == {}
+
+    # Refused while the connection is removed: the plant's next one gets them.
+    await fresh.async_keep({strings["inv1"]: "Old inv1"})
+    refuse = True
+    await addon.async_remove_entry(hass, entry)
+    following = pv_names.PvNameStore(hass, "01NEXT", "01PLANTP", const.DOMAIN)
+    assert await following.async_load() == {strings["inv1"]: "Old inv1"}
+    refuse = False
+    await following.async_keep({})
+    following = pv_names.PvNameStore(hass, "01NEXT", "01PLANTP", const.DOMAIN)
+    assert await following.async_load() == {}
 
     # Removing the connection asks for the default names.
     await addon.async_remove_entry(hass, entry)

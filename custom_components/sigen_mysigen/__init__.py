@@ -405,10 +405,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     for key in (entry.entry_id, f"{entry.entry_id}_sign_in"):
         hass.data.get(DOMAIN, {}).pop(key, None)
     await SavedSignIn(hass, entry.data[CONF_PLANT_ENTRY_ID]).async_remove()
-    await async_withdraw_pv_names(
-        hass, PvNameStore(hass, entry.entry_id, DOMAIN), entry.data[CONF_PLANT_ENTRY_ID],
-        MODBUS_DOMAIN, normalize_serial,
-    )
+    plant_entry_id = entry.data[CONF_PLANT_ENTRY_ID]
+    store = PvNameStore(hass, entry.entry_id, plant_entry_id, DOMAIN)
+    await async_withdraw_pv_names(hass, store, plant_entry_id, MODBUS_DOMAIN, normalize_serial)
     for key in _ISSUES:
         ir.async_delete_issue(hass, DOMAIN, _issue_id(key, entry))
     ir.async_delete_issue(hass, DOMAIN, grid_sensors_issue_id(entry))

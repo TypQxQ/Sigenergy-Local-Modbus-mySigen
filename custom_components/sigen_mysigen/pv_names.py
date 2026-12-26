@@ -104,22 +104,31 @@ def find_pv_string_devices(
 
 
 class PvNameStore:
-    """The device names set by versions before 0.2.0b5, per device ID."""
+    """The device names set by versions before 0.2.0b5, per device ID.
 
-    def __init__(self, hass: Any, entry_id: str, domain: str) -> None:
+    Names that could not be handed over when the connection was removed are
+    left in a file of the plant, for the next connection to it.
+    """
+
+    def __init__(self, hass: Any, entry_id: str, plant_entry_id: str, domain: str) -> None:
         from homeassistant.helpers.storage import Store
 
         self._store = Store(hass, STORE_VERSION, f"{domain}.pv_names.{entry_id}")
+        self._left = Store(hass, STORE_VERSION, f"{domain}.pv_names_left.{plant_entry_id}")
         self.applied: dict[str, str] | None = None
 
     async def async_load(self) -> dict[str, str]:
         if self.applied is None:
-            data = await self._store.async_load()
-            applied = data.get("applied") if isinstance(data, dict) else None
-            self.applied = {
-                str(device): name for device, name in applied.items()
-                if isinstance(name, str)
-            } if isinstance(applied, dict) else {}
+            found: dict[str, str] = {}
+            for store in (self._left, self._store):
+                data = await store.async_load()
+                applied = data.get("applied") if isinstance(data, dict) else None
+                if isinstance(applied, dict):
+                    found.update(
+                        (str(device), name) for device, name in applied.items()
+                        if isinstance(name, str)
+                    )
+            self.applied = found
         return self.applied
 
     async def async_keep(self, applied: dict[str, str]) -> None:
@@ -129,6 +138,13 @@ class PvNameStore:
             await self._store.async_save({"applied": self.applied})
         else:
             await self._store.async_remove()
+        await self._left.async_remove()
+
+    async def async_leave(self) -> None:
+        """Leave the names to the plant's next connection; this one is removed."""
+        if applied := await self.async_load():
+            await self._left.async_save({"applied": applied})
+        await self._store.async_remove()
 
 
 def can_send_pv_names(hass: Any, modbus_domain: str) -> bool:
@@ -184,9 +200,10 @@ async def async_withdraw_pv_names(
     devices = find_pv_string_devices(
         dr.async_get(hass), plant_entry_id, modbus_domain, normalize
     )
-    if devices:
-        await async_send_pv_names(
-            hass, store, plant_entry_id, modbus_domain, devices,
-            {device.serial: {} for device in devices},
-        )
-    await store.async_keep({})
+    names: dict[str, dict[int, str]] = {device.serial: {} for device in devices}
+    if devices and await async_send_pv_names(
+        hass, store, plant_entry_id, modbus_domain, devices, names
+    ):
+        await store.async_keep({})
+    else:
+        await store.async_leave()
