@@ -251,7 +251,7 @@ While a switch is enabled, the states are read at every update, so a change made
 
 Names you give your PV strings in the mySigen app, such as *Rear roof*, are sent to Sigenergy ESS, which uses them as the names of its PV string devices. Their entities follow, so *Sigen Inverter PV1 Voltage* reads *Rear roof Voltage*. No control is needed for this.
 
-This needs a Sigenergy ESS version with the action `sigen.set_pv_string_names`. With an older version no names are sent, and everything else works as usual.
+This needs Sigenergy ESS 2.1.2 Beta 2 or later. With an older version no names are sent, and everything else works as usual.
 
 - **Your own names win.** A PV string device you renamed in Home Assistant keeps your name. Clear it to get the name from the app.
 - **Names from earlier versions.** Before 0.2.0 Beta 5 the add-on renamed the devices itself. Those names are handed over to Sigenergy ESS once, so that they follow later changes in the app. Until then they stay as they are.
