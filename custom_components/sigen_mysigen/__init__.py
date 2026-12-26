@@ -57,7 +57,7 @@ from .coordinator import MySigenCoordinator
 from .grid_sensors import issue_id as grid_sensors_issue_id
 from .link import STATION_MISMATCH, async_link_problem
 from .modules import INFO, ModuleReader, module_identifier
-from .pv_names import PvNameStore, async_restore_pv_names
+from .pv_names import PvNameStore, async_withdraw_pv_names
 from .sign_in import SavedSignIn
 
 _LOGGER = logging.getLogger(__name__)
@@ -405,9 +405,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     for key in (entry.entry_id, f"{entry.entry_id}_sign_in"):
         hass.data.get(DOMAIN, {}).pop(key, None)
     await SavedSignIn(hass, entry.data[CONF_PLANT_ENTRY_ID]).async_remove()
-    # PV string devices belong to Sigenergy ESS: give back their default
-    # names where the name is still the one this add-on set.
-    await async_restore_pv_names(hass, PvNameStore(hass, entry.entry_id, DOMAIN))
+    await async_withdraw_pv_names(
+        hass, PvNameStore(hass, entry.entry_id, DOMAIN), entry.data[CONF_PLANT_ENTRY_ID],
+        MODBUS_DOMAIN, normalize_serial,
+    )
     for key in _ISSUES:
         ir.async_delete_issue(hass, DOMAIN, _issue_id(key, entry))
     ir.async_delete_issue(hass, DOMAIN, grid_sensors_issue_id(entry))

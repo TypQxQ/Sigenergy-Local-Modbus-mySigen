@@ -55,7 +55,12 @@ from .api import (
     single_send_trace_config,
 )
 from .modules import INFO, ModuleReader
-from .pv_names import PvNameStore, async_apply_pv_names, find_pv_string_devices
+from .pv_names import (
+    PvNameStore,
+    async_send_pv_names,
+    can_send_pv_names,
+    find_pv_string_devices,
+)
 from .sign_in import SavedSignIn
 from .const import (
     CONF_ALLOW_CONTROL,
@@ -225,10 +230,12 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.storm_watch: StormWatch | None = None
         self._storm_read_at = float("-inf")
         self._storm_failures = 0
-        # PV string names from the app: what the add-on set is kept here.
+        # PV string names that earlier versions set, until handed over.
         self.pv_name_store = PvNameStore(hass, entry.entry_id, DOMAIN)
         # Inverters whose names were read the last time, with how many names.
         self.pv_name_counts: dict[str, int] = {}
+        # Whether Sigenergy ESS took them; None before the first attempt.
+        self.pv_names_taken: bool | None = None
         # Battery modules; set up once the device tree has been read.
         self.modules = ModuleReader(())
         # Serial -> the module's device.
@@ -425,15 +432,17 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 self._storm_read_at = _retry_read_at(now, self._storm_failures)
 
     async def async_update_pv_names(self) -> None:
-        """Name the plant's PV string devices as in the app, where allowed.
+        """Send the app's PV string names to Sigenergy ESS, which uses them.
 
-        Sign-in and rate-limit errors are raised; an inverter whose names
+        Nothing is read for a Sigenergy ESS that can't take them. Sign-in and rate-limit errors are raised; an inverter whose names
         cannot be read is left as it is.
         """
-        registry = dr.async_get(self.hass)
+        if not can_send_pv_names(self.hass, MODBUS_DOMAIN):
+            self.pv_names_taken = False
+            return
+        plant_entry_id = self.config_entry.data[CONF_PLANT_ENTRY_ID]
         devices = find_pv_string_devices(
-            registry, self.config_entry.data[CONF_PLANT_ENTRY_ID], MODBUS_DOMAIN,
-            normalize_serial,
+            dr.async_get(self.hass), plant_entry_id, MODBUS_DOMAIN, normalize_serial
         )
         names: dict[str, dict[int, str]] = {}
         for serial in sorted({device.serial for device in devices}):
@@ -446,7 +455,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 names[serial] = found
         self.pv_name_counts = {serial: len(found) for serial, found in names.items()}
         if names:
-            await async_apply_pv_names(self.hass, self.pv_name_store, devices, names)
+            self.pv_names_taken = await async_send_pv_names(
+                self.hass, self.pv_name_store, plant_entry_id, MODBUS_DOMAIN, devices, names
+            )
 
     def publish_smart_load(self, load_id: int, state: SmartLoadState) -> None:
         self.smart_load_states = {**self.smart_load_states, load_id: state}

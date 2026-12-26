@@ -275,10 +275,11 @@ async def async_get_config_entry_diagnostics(
         ],
     }
     # Counts only: the names themselves and the serial numbers stay out.
-    memory = coordinator.pv_name_store.memory
+    waiting = coordinator.pv_name_store.applied
     result["pv_string_names"] = {
         "names_per_inverter": sorted(coordinator.pv_name_counts.values()),
-        "devices_named_by_addon": None if memory is None else len(memory.applied),
+        "taken_by_sigenergy_ess": coordinator.pv_names_taken,
+        "earlier_names_to_hand_over": None if waiting is None else len(waiting),
     }
     dc_mode = coordinator.dc_charge_mode
     dc_setting = coordinator.dc_charge_setting

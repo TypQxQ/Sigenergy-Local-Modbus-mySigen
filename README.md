@@ -26,7 +26,7 @@ An add-on for [Sigenergy ESS](https://github.com/TypQxQ/Sigenergy-Local-Modbus) 
 | 🔋 | **AC charger** | Charging mode, battery boost and its cut-off level, charging from the grid and its max power, and the energy of each charging session. |
 | 💡 | **Smart loads** | Switch each smart load on the SigenStor or Gateway on or off. |
 | 🌪️ | **Storm Watch** | Know when Storm Watch is charging the battery full for a weather alert. |
-| ☀️ | **PV string names** | Your PV strings get the names you gave them in the app. |
+| ☀️ | **PV string names** | Your PV strings get the names you gave them in the app. Needs a Sigenergy ESS version that takes them. |
 | 📈 | **Gateway** | Voltage peaks and dips, phase order and generator readings. Grid voltage and current on every phase where Sigenergy ESS doesn't read them over Modbus. |
 | 🔋 | **Battery modules** | Charge level, cell temperature and voltage, lifetime discharge, model and rated capacity for each module. |
 
