@@ -301,7 +301,9 @@ class VacationMode(MySigenEntity, SwitchEntity):
 
 
 class SmartLoadSwitch(MySigenEntity, SwitchEntity):
-    """On: the smart load on a SigenStor or Gateway port gets power.
+    """On: the smart load gets power.
+
+    It is on a SigenStor or Gateway port, or a paired device of another make.
 
     Works while mySigen controls the load by hand, where the app shows its
     switch. The states are read at every poll while a switch is enabled.
@@ -342,7 +344,7 @@ class SmartLoadSwitch(MySigenEntity, SwitchEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         state = self._state
         return {
-            "port": self._load.path,
+            "port": self._load.port,
             "attached_to": self._load.host,
             "manual_control": state.manual if state is not None else None,
         }

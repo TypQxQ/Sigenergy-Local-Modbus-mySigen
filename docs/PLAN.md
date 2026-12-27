@@ -10,7 +10,7 @@
 ![Needs testers](https://img.shields.io/badge/needs_testers-12-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
-<sub>Updated 26 December 2026 · version 0.2.0b5</sub>
+<sub>Updated 27 December 2026 · version 0.2.0b6</sub>
 
 </div>
 
@@ -40,7 +40,7 @@
 | 🗂️ | **Custom profiles** | New in 0.2.0 Beta 3: choose the app's own profiles as operating mode; not yet tried on a plant, and it is unknown whether profiles are shared between accounts |
 | 🪫 | **Peak shaving reserved level** | New in 0.2.0 Beta 3: change the battery level kept for peak shaving; tried on one plant only |
 | 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes, the cut-off and grid charging (new in 0.2.0 Beta 3) are untried |
-| 💡 | **Smart loads** | On/off switches and Auto/Manual control for SigenStor and Gateway ports; each tried on one plant only |
+| 💡 | **Smart loads** | On/off switches and Auto/Manual control for SigenStor and Gateway ports, each tried on one plant only, and from 0.2.0 Beta 6 for Shelly devices paired with mySigen, which need testers |
 | 🎯 | **Sigen AI strategy preference** | Profit Max, Balanced Energy or Self-use First; tried on one plant only |
 | 🏖️ | **Sigen AI vacation mode** | A switch, as in the app; switched on one plant only |
 | 🌪️ | **Storm Watch** | An alert sensor; no plant with Storm Watch has been read yet |

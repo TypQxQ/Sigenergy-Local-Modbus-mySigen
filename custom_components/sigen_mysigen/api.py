@@ -1042,10 +1042,17 @@ def parse_soc_range(data: Any) -> tuple[int, int] | None:
 
 
 # The device list's type for a smart load. Loads on the SigenStor's and the
-# Gateway's own ports both have it.
+# Gateway's own ports have it, and so does a device of another make paired
+# with mySigen, such as a Shelly relay.
 SMART_LOAD_TYPE = 11
 # Device tree types of the Sigen devices whose ports the add-on switches.
 SMART_LOAD_HOSTS = {2: "sigenstor", 8: "gateway"}
+# A load that is its own device: mySigen gives the device's serial number (the
+# MAC address of a Shelly) where a port load has its host's.
+SMART_LOAD_THIRD_PARTY = "third_party"
+# Inverter, battery module, DC charger and AC charger: Sigen devices whose
+# loads, if any, are left out, as nobody has shown how those work.
+_OTHER_SIGEN_DEVICE_TYPES = frozenset({3, 4, 5, 6})
 # The mySigen app shows the on/off switch only in this operation mode.
 SMART_LOAD_MANUAL = 1
 # mySigen decides when the load runs.
@@ -1054,14 +1061,20 @@ SMART_LOAD_AUTO = 0
 
 @dataclass(frozen=True)
 class SmartLoad:
-    """A smart load on a SigenStor or Gateway port, as mySigen lists it."""
+    """A smart load on a Sigen port or on its own, as mySigen lists it."""
 
     load_id: int
-    # The port number mySigen switches it by; unique within the plant.
+    # The number mySigen switches it by; unique within the plant.
     path: int
     name: str
-    # "sigenstor" or "gateway": the device the port belongs to.
+    # "sigenstor" or "gateway": the device the port belongs to. "third_party"
+    # for a paired device of another make, which has no port.
     host: str
+
+    @property
+    def port(self) -> int | None:
+        """The port on the SigenStor or Gateway."""
+        return None if self.host == SMART_LOAD_THIRD_PARTY else self.path
 
 
 @dataclass(frozen=True)
@@ -1090,7 +1103,7 @@ def smart_load_mode_name(code: int | None) -> str | None:
 def smart_load_mode_attributes(load: SmartLoad, state: SmartLoadState) -> dict[str, Any]:
     """What the mode sensor shows beside the mode itself."""
     return {
-        "port": load.path,
+        "port": load.port,
         "attached_to": load.host,
         "switched_on": state.on,
         "mode_code": state.operation_mode,
@@ -1170,29 +1183,46 @@ def parse_device_kinds(data: Any) -> dict[str, int]:
 
 
 def parse_smart_loads(data: Any, kinds: dict[str, int]) -> tuple[SmartLoad, ...]:
-    """The switchable smart loads on SigenStor and Gateway ports, by port.
+    """The switchable smart loads, by the number mySigen switches them by.
 
-    A load counts only when mySigen marks it controllable and it hangs on a
-    SigenStor or a Gateway of the device tree. Third-party loads, the
-    generator and anything that does not fit are left out.
+    A load counts only when mySigen marks it controllable. It hangs on a
+    SigenStor or a Gateway of the device tree, or is a paired device of
+    another make. The generator and anything that does not fit are left out.
+
+    A change names only the plant and the load's number. A paired device
+    that shares its number with another load is therefore left out: the
+    change could reach the wrong one.
     """
     if not isinstance(data, list):
         return ()
     loads: dict[int, SmartLoad] = {}
+    paired: list[SmartLoad] = []
+    numbers: dict[int, int] = {}
+    for row in data:
+        if isinstance(row, dict) and _int_or_none(row.get("type")) == SMART_LOAD_TYPE:
+            if (number := _int_or_none(row.get("loadPath"))) is not None:
+                numbers[number] = numbers.get(number, 0) + 1
     for row in data:
         if not isinstance(row, dict) or _int_or_none(row.get("type")) != SMART_LOAD_TYPE:
             continue
         if row.get("isControllable") is not True:
             continue
         load_id, path = _int_or_none(row.get("id")), _int_or_none(row.get("loadPath"))
-        host = SMART_LOAD_HOSTS.get(
-            kinds.get(normalize_serial(row.get("connectDeviceSnCode")) or "")
-        )
-        if load_id is None or load_id < 0 or path is None or host is None or path in loads:
+        serial = normalize_serial(row.get("connectDeviceSnCode")) or ""
+        kind = kinds.get(serial)
+        host = SMART_LOAD_HOSTS.get(kind)
+        if host is None and serial and kind not in _OTHER_SIGEN_DEVICE_TYPES:
+            host = SMART_LOAD_THIRD_PARTY
+        if load_id is None or load_id < 0 or path is None or host is None:
             continue
         name = row.get("name")
         name = name.strip() if isinstance(name, str) and name.strip() else str(path)
-        loads[path] = SmartLoad(load_id, path, name, host)
+        load = SmartLoad(load_id, path, name, host)
+        if host == SMART_LOAD_THIRD_PARTY:
+            paired.append(load)
+        else:
+            loads.setdefault(path, load)
+    loads.update((load.path, load) for load in paired if numbers[load.path] == 1)
     return tuple(loads[path] for path in sorted(loads))
 
 
@@ -2501,7 +2531,7 @@ class MySigenSession:
         return await self._async_get(f"AC charger {name}", path, params)
 
     async def async_smart_loads(self) -> tuple[SmartLoad, ...]:
-        """The smart loads on SigenStor and Gateway ports that can be switched.
+        """The smart loads that can be switched, on Sigen ports or paired devices.
 
         Only a list, placed with a device tree that lists devices, counts as
         an answer: anything else raises, so a passing fault never reads as
@@ -2534,7 +2564,7 @@ class MySigenSession:
         return parse_smart_load_states(data)
 
     async def async_set_smart_load(self, path: int, on: bool) -> None:
-        """Switch the smart load on one port on or off. Sent once.
+        """Switch the smart load with this number on or off. Sent once.
 
         As the mySigen app sends it: a PATCH with the values in the query
         string and no body.
@@ -2552,7 +2582,7 @@ class MySigenSession:
         )
 
     async def async_set_smart_load_mode(self, path: int, manual: bool) -> None:
-        """Set the smart load on one port to Manual or Auto. Sent once.
+        """Set the smart load with this number to Manual or Auto. Sent once.
 
         A PATCH with the values in the query string and no body, like the
         switch.
