@@ -100,6 +100,7 @@ class TestRequests(unittest.IsolatedAsyncioTestCase):
             ("GET", "mode", charger, False),
             ("GET", "ac", charger, False),
             ("GET", "realtime", charger, False),
+            ("GET", "42", charger, False),
         ])
 
 
@@ -131,6 +132,7 @@ class TestProbe(unittest.IsolatedAsyncioTestCase):
                                "elecUsePriority": [{"deviceType": 6, "priority": 1}]},
             "live": {"acChargeRealTimeVO": {"singleChargingPower": 3.2, "runningTime": "01:02:03",
                                             "chargingStartTimeStr": "2026-11-22 07:00"}},
+            "output": {"phaseType": 1, "phaseAutoSwitch": 0, "meterPhase": None, "snCode": "AC-1"},
         })
         result = await diagnostics._ac_charger_probe(_coordinator(session))
         probe = result["probe"]
@@ -144,6 +146,7 @@ class TestProbe(unittest.IsolatedAsyncioTestCase):
         live = probe["live"]["acChargeRealTimeVO"]
         self.assertEqual(live["runningTime"], "value:'01:02:03'")
         self.assertNotIn("2026", live["chargingStartTimeStr"])
+        self.assertEqual(probe["output"]["phaseType"], "value:1")
         # Read once each, for the first charger only.
         self.assertEqual([name for name, _ in session.asked],
                          [name for name, _ in api.AC_CHARGER_PROBES])
