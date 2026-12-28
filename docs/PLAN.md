@@ -10,7 +10,7 @@
 ![Needs testers](https://img.shields.io/badge/needs_testers-13-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
-<sub>Updated 28 December 2026 · version 0.2.1b1</sub>
+<sub>Updated 28 December 2026 · version 0.2.1</sub>
 
 </div>
 
