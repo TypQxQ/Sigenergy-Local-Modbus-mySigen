@@ -1,7 +1,8 @@
 """Today's buy and sell price, and how often the list is read.
 
 The answer's shape is the one SigCompanion (Apache-2.0) reads and the mySigen
-web app's code expects; no answer from a plant has been captured yet.
+web app's code expects. A plant's list, seen through the diagnostics on
+2026-12-28, had a price every 5 minutes from 00:00 to 23:55.
 """
 from __future__ import annotations
 
@@ -95,6 +96,10 @@ class TestWhenToRead(unittest.TestCase):
         prices = api.parse_day_prices(answer((at(0), 1, 1), (at(6), 2, 1), (at(7), 3, 1)), DAY)
         self.assertEqual(prices.listed_until, at(0) + timedelta(days=1))
         self.assertEqual(prices.at(at(20)).buy, 3.0)
+        # The same when the changes happen to be evenly spaced, hours apart.
+        prices = api.parse_day_prices(answer((at(0), 1, 1), (at(6), 2, 1), (at(12), 3, 1)), DAY)
+        self.assertEqual(prices.listed_until, at(0) + timedelta(days=1))
+        self.assertFalse(self.due(prices, at(20), 900))
 
     def test_a_fixed_price_and_no_price_are_read_hourly(self):
         for rows in ([(at(0), 0.2, 0.1)], []):
