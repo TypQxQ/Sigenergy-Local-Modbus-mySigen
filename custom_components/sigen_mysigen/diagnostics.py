@@ -248,8 +248,11 @@ async def async_get_config_entry_diagnostics(
         },
         "last_setting": coordinator.last_setting,
         "missing": {
-            name: reason for name in ("battery_export", "peak_shaving")
-            # Battery export is not asked for while control is off.
+            name: reason for name in (
+                "battery_export", "peak_shaving", "current_mode", "grid_current_limit",
+                "ai_settings",
+            )
+            # The others are not asked for while control is off.
             if (name == "peak_shaving" or coordinator.allow_control)
             and (reason := coordinator.missing_reason(name))
         },

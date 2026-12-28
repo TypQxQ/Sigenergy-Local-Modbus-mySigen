@@ -161,7 +161,7 @@ Unlike overrides, these **stay until you change them back**. Need **Allow batter
 | 🏖️ | Sigen AI vacation mode | Switch | Tells Sigen AI you are away, like the vacation mode switch in the app. Only where the app offers it, and only in Sigen AI mode: in any other mode, Remote EMS included, it is unavailable and a change is refused. It never changes the operating mode. |
 | 🔌 | Max grid connection current | Number, A | The most current per phase the plant draws from the grid, as in the app's *Grid Settings*. Unknown while no limit is set. Setting it also switches the limit on; switch it off in the app. It can't go above the installer's limit, shown in the `installer_limit` attribute. |
 
-<sub>Read every ten minutes, so a change made in the app can take that long to appear here.</sub>
+<sub>Read every ten minutes, so a change made in the app can take that long to appear here. Apart from peak shaving, which **Peak shaving active** also shows, a setting is read only while a control that needs it is enabled. After you enable one, Home Assistant reloads the connection within about half a minute and the value appears.</sub>
 
 ### Why a setting is unknown
 

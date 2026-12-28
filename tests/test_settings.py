@@ -66,7 +66,13 @@ class TestParsing(unittest.TestCase):
         self.assertEqual((blocked.allowed, blocked.allowed_in_effect), (False, False))
         unknown = api.parse_battery_export({**EXPORT, "currentEnable": None})
         self.assertIsNone(unknown.allowed_in_effect)
-        for bad in (None, {}, {"ownerSetEnable": None}, {"ownerSetEnable": "true"}):
+        # Never set by the owner: allowed by them, and in_effect says what applies.
+        for effective in (False, True):
+            unset = api.parse_battery_export(
+                {**EXPORT, "ownerSetEnable": None, "currentEnable": effective})
+            self.assertEqual((unset.allowed, unset.allowed_in_effect), (True, not effective))
+        for bad in (None, {}, {"ownerSetEnable": None}, {"ownerSetEnable": "true"},
+                    {**EXPORT, "ownerSetEnable": "true"}):
             self.assertIsNone(api.parse_battery_export(bad))
 
     def test_grid_current_limit(self):

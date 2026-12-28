@@ -196,7 +196,7 @@ async def check_unknown_reasons(hass):
     coordinator = SimpleNamespace(
         hass=hass, config_entry=entry, last_update_success=True, setting_problems={},
         battery_export=None, peak_shaving=None, allow_control=True, _modes_due=False,
-        allow_grid_disconnect=False,
+        allow_grid_disconnect=False, _read_wanted=lambda name: True,
         session=SimpleNamespace(**{
             f"async_{name}": reader(name) for name in (
                 "battery_export", "peak_shaving", "current_mode", "grid_current_limit",
@@ -259,13 +259,16 @@ async def check_solar_priority(hass):
         config_entry=SimpleNamespace(
             entry_id="01DC", data={importlib.import_module(f"{PACKAGE}.const").CONF_PLANT_ENTRY_ID: "x"}
         ),
-        hass=hass, solar_priority=None, _charger_failures=0,
+        hass=hass, solar_priority=None, _charger_failures=0, _read_wanted=lambda name: wanted,
     )
     entity = select.SolarPrioritySelect(coordinator, "solar_priority")
-    profile = [device(4, 1), device(5, 2)]
+    profile, wanted = [device(4, 1), device(5, 2)], True
     await base._async_read_charger(coordinator)
     assert "async_solar_priority" not in asked and not entity.available
-    coordinator.allow_control = True
+    coordinator.allow_control, wanted = True, False
+    await base._async_read_charger(coordinator)
+    assert "async_solar_priority" not in asked and not entity.available
+    wanted = True
     await base._async_read_charger(coordinator)
     assert entity.available and entity.current_option == "dc_charger"
     assert entity.extra_state_attributes == {"device_order": [5, 4]}
@@ -292,6 +295,9 @@ async def check_profiles_and_grid_charging(hass):
         publish_ac_charge_mode = base.publish_ac_charge_mode
         set_option = base.set_option
         _keep_mode_choices = base._keep_mode_choices
+
+        def _read_wanted(self, name):
+            return True
 
         def async_update_listeners(self):
             pass
@@ -336,6 +342,70 @@ async def check_profiles_and_grid_charging(hass):
         coordinator.publish_ac_charge_mode(api.AcChargeMode(
             {"chargeMode": 1, "enableFromGrid": grid_on, "maxPowerFromGrid": given}))
         assert power.available and power.native_value == shown
+
+
+async def check_reads_follow_enabled_entities(hass):
+    """A read that only feeds disabled entities is not made."""
+    base = importlib.import_module(f"{PACKAGE}.coordinator").MySigenCoordinator
+    const = importlib.import_module(f"{PACKAGE}.const")
+    registry = er.async_get(hass)
+    entry = config_entry(const.DOMAIN, "01READS", "Reads", {})
+    hass.config_entries._entries[entry.entry_id] = entry
+    asked = []
+
+    class Session:
+        def __getattr__(self, name):
+            async def read():
+                asked.append(name.removeprefix("async_"))
+                if name == "async_mode_choices":
+                    raise importlib.import_module(f"{PACKAGE}.api").MySigenConnectionError("x")
+                return None
+            return read
+
+    class Coordinator:
+        _read_wanted = base._read_wanted
+        _async_read_grid_locked = base._async_read_grid_locked
+
+    coordinator = Coordinator()
+    coordinator.__dict__.update(
+        hass=hass, config_entry=entry, allow_control=True, allow_grid_disconnect=True,
+        _modes_due=True, setting_problems={}, session=Session(),
+    )
+
+    async def reads():
+        asked.clear()
+        await base._async_read_settings_locked(coordinator)
+        return set(asked)
+
+    # A new connection: the AI settings once, for the vacation mode switch.
+    assert await reads() == {"peak_shaving", "ai_settings"}
+    # Values from before the entities were disabled don't stay in diagnostics.
+    coordinator.grid_connection, coordinator.available_modes = "on_grid", frozenset({1})
+    coordinator.custom_profiles = {"Winter": 31}
+    assert await reads() == {"peak_shaving"}
+    assert coordinator.grid_connection is None
+    assert not coordinator.available_modes and not coordinator.custom_profiles
+    assert coordinator.setting_problems["battery_export"] == "not_enabled"
+    for platform, key, wanted in (
+        ("select", "operating_mode", {"mode_choices", "current_mode"}),
+        ("select", "ai_strategy", {"current_mode", "ai_settings"}),
+        ("switch", "vacation_mode", {"current_mode", "ai_settings"}),
+        ("switch", "battery_export", {"battery_export"}),
+        ("number", "grid_current_limit", {"grid_current_limit"}),
+        ("switch", "grid_disconnect", {"grid_connection"}),
+    ):
+        entity_id = registry.async_get_or_create(
+            platform, const.DOMAIN, f"01READS_{key}", config_entry=entry,
+            disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+        ).entity_id
+        assert await reads() == {"peak_shaving"}, key
+        registry.async_update_entity(entity_id, disabled_by=None)
+        assert await reads() == {"peak_shaving", *wanted}, key
+        registry.async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    registry.async_get_or_create(
+        "select", const.DOMAIN, "01READS_solar_priority", config_entry=entry
+    )
+    assert coordinator._read_wanted("solar_priority")
 
 
 async def check_module_devices(hass):
@@ -721,6 +791,7 @@ async def main():
         await check_unknown_reasons(hass)
         await check_solar_priority(hass)
         await check_profiles_and_grid_charging(hass)
+        await check_reads_follow_enabled_entities(hass)
         await check_saved_sign_in(hass, folder)
         await check_module_devices(hass)
         await check_pv_string_names(hass)
