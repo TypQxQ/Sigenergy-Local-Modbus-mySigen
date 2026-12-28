@@ -27,6 +27,10 @@ def _load(language):
     ))
 
 
+def _is_entity_name(key):
+    return key.startswith("entity.") and key.endswith(".name") and ".state_attributes." not in key
+
+
 class TestTranslations(unittest.TestCase):
     def setUp(self):
         self.english = _load("en")
@@ -60,7 +64,7 @@ class TestTranslations(unittest.TestCase):
         # device and gives the suggested entity ID its "_mysigen" ending.
         for language in LANGUAGES:
             for key, text in _load(language).items():
-                if key.startswith("entity.") and key.endswith(".name"):
+                if _is_entity_name(key):
                     self.assertTrue(text.endswith(" (mySigen)"), f"{language}: {key}")
                     self.assertEqual(text.count("mySigen"), 1, f"{language}: {key}")
 
@@ -70,11 +74,11 @@ class TestTranslations(unittest.TestCase):
         # natural wording may go a little over, never past 60.
         for language in LANGUAGES:
             for key, text in _load(language).items():
-                if key.startswith("entity.") and key.endswith(".name"):
+                if _is_entity_name(key):
                     self.assertNotIn("=", text, f"{language}: {key}")
                     self.assertLessEqual(len(text), 60, f"{language}: {key}")
         for key, text in self.english.items():
-            if key.startswith("entity.") and key.endswith(".name"):
+            if _is_entity_name(key):
                 self.assertLessEqual(len(text), 50, f"en: {key}")
         for key in ("start_battery_override", "stop_battery_override"):
             name = self.english[f"entity.button.{key}.name"]

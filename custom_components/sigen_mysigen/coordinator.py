@@ -24,24 +24,29 @@ from .api import (
     AcChargeMode,
     BatteryExport,
     GridCurrentLimit,
+    CurrentMode,
     DcChargeMode,
     DcChargeSetting,
     GridConnection,
     PeakShaving,
     CONTROL_MODES,
+    MAX_AC_GRID_POWER_KW,
     MAX_OVERRIDE_MINUTES,
     MAX_POWER_LIMIT_KW,
     MIN_OVERRIDE_MINUTES,
     GatewayReadings,
+    ModeChoices,
     MySigenAuthError,
     MySigenConnectionError,
     MySigenError,
     MySigenPermissionError,
     MySigenRateLimitError,
     MySigenSession,
+    SignInGuard,
     OverrideStatus,
     SmartLoad,
     SmartLoadState,
+    SolarPriority,
     read_retry_wait,
     smart_load_read_due,
     StormWatch,
@@ -50,13 +55,20 @@ from .api import (
     single_send_trace_config,
 )
 from .modules import INFO, ModuleReader
-from .pv_names import PvNameStore, async_apply_pv_names, find_pv_string_devices
+from .pv_names import (
+    PvNameStore,
+    async_send_pv_names,
+    can_send_pv_names,
+    find_pv_string_devices,
+)
+from .sign_in import SavedSignIn
 from .const import (
     CONF_ALLOW_CONTROL,
     CONF_ALLOW_GRID_DISCONNECT,
     CONF_OVERRIDE_MINUTES,
     CONF_OVERRIDE_MODE,
     CONF_OVERRIDE_POWER,
+    CONF_AC_GRID_POWER,
     CONF_PLANT_ENTRY_ID,
     DEFAULT_OVERRIDE_MINUTES,
     DEFAULT_OVERRIDE_MODE,
@@ -78,6 +90,8 @@ _BACKOFF_MAX = 900.0
 _SETTINGS_INTERVAL = 600.0
 # How often the station's charger list is read again.
 _CHARGER_RECHECK = 3600.0
+# How often the operating modes and custom profiles are listed again.
+_MODES_RECHECK = 3600.0
 # A failed charger, Storm Watch or smart load read is tried again this soon,
 # then after twice as long each time it fails again.
 _READ_RETRY = 60.0
@@ -132,12 +146,20 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             name=f"{DOMAIN}_{entry.entry_id}",
             update_interval=timedelta(seconds=interval),
         )
+        # As it was at setup: Reconfigure changes the entry before the reload.
+        self._account = (entry.data[CONF_REGION], entry.data[CONF_USERNAME])
+        self._saved_sign_in = SavedSignIn(hass, entry.data[CONF_PLANT_ENTRY_ID])
         self.session = MySigenSession(
             async_get_clientsession(hass),
             entry.data[CONF_REGION],
             entry.data[CONF_USERNAME],
             entry.data[CONF_PASSWORD],
             write_session=_write_session(hass),
+            # Kept across setup attempts, like the rate limit below.
+            guard=hass.data.setdefault(DOMAIN, {}).setdefault(
+                f"{entry.entry_id}_sign_in", SignInGuard()
+            ),
+            save=self._async_save_sign_in,
         )
         self.last_success: datetime | None = None
         # Entity names in the plant's chosen language; None for Automatic.
@@ -152,7 +174,10 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.last_command: dict[str, str] | None = None
         # Settings that stay until changed (step C); None when not read.
         self.available_modes: frozenset[int] = frozenset()
-        self.operating_mode: int | None = None
+        # The app's custom profiles: name -> profile ID.
+        self.custom_profiles: dict[str, int] = {}
+        self._modes_read_at = float("-inf")
+        self.current_mode: CurrentMode | None = None
         self.battery_export: BatteryExport | None = None
         self.peak_shaving: PeakShaving | None = None
         self.grid_current_limit: GridCurrentLimit | None = None
@@ -164,10 +189,14 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         # True from a state between on and off until a settled answer arrives,
         # also through answers that could not be read.
         self._grid_following = False
+        # Plant setting -> how its last read ended without a value.
+        self.setting_problems: dict[str, str] = {}
         # DC charger (step E); read whenever mySigen lists a charger.
         self.dc_charge_mode: DcChargeMode | None = None
         self.dc_charge_setting: DcChargeSetting | None = None
         self.v2x_enabled: bool | None = None
+        # Who gets surplus solar first; read while control is allowed.
+        self.solar_priority: SolarPriority | None = None
         self.soc_range: tuple[int, int] | None = None
         # AC charger; read with the DC charger whenever mySigen lists one.
         self.ac_charge_mode: AcChargeMode | None = None
@@ -201,13 +230,17 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.storm_watch: StormWatch | None = None
         self._storm_read_at = float("-inf")
         self._storm_failures = 0
-        # PV string names from the app: what the add-on set is kept here.
-        self.pv_name_store = PvNameStore(hass, entry.entry_id, DOMAIN)
+        # PV string names that earlier versions set, until handed over.
+        self.pv_name_store = PvNameStore(
+            hass, entry.entry_id, entry.data[CONF_PLANT_ENTRY_ID], DOMAIN
+        )
         # Inverters whose names were read the last time, with how many names.
         self.pv_name_counts: dict[str, int] = {}
+        # Whether Sigenergy ESS took them; None before the first attempt.
+        self.pv_names_taken: bool | None = None
         # Battery modules; set up once the device tree has been read.
         self.modules = ModuleReader(())
-        # Serial -> the module's device, registered to the Modbus plant entry.
+        # Serial -> the module's device.
         self.module_devices: dict[str, dr.DeviceEntry] = {}
         # None until mySigen has answered: True with readings, False without.
         # While False the Gateway is asked once an hour, not on every poll.
@@ -291,14 +324,51 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             "at": dt_util.utcnow().isoformat(),
         }
 
+    def missing_reason(self, name: str) -> str | None:
+        """Why a plant setting has no value, or None when it has one."""
+        if getattr(self, name) is not None:
+            return None
+        return self.setting_problems.get(name, "not_read_yet")
+
     def read_settings_soon(self) -> None:
         """Read the settings again at the next poll."""
         self._settings_read_at = float("-inf")
         self._charger_read_at = float("-inf")
         self._smart_load_read_at = float("-inf")
 
-    def publish_operating_mode(self, code: int) -> None:
-        self.operating_mode = code
+    @property
+    def operating_mode(self) -> int | None:
+        """The code of the operating mode in use."""
+        return self.current_mode.code if self.current_mode is not None else None
+
+    @property
+    def ac_grid_power(self) -> float | None:
+        """The last known max grid power for the AC charger, in kW."""
+        try:
+            power = float(self.config_entry.options.get(CONF_AC_GRID_POWER, 0))
+        except (TypeError, ValueError):
+            return None
+        return power if 0 < power <= MAX_AC_GRID_POWER_KW else None
+
+    def remember_ac_grid_power(self, power_kw: float | None) -> None:
+        """Keep the power for when grid charging is switched on again."""
+        if power_kw and power_kw != self.ac_grid_power:
+            self.set_option(CONF_AC_GRID_POWER, power_kw)
+            self.async_update_listeners()
+
+    def _keep_mode_choices(self, choices: ModeChoices) -> None:
+        """An answer without any mode is more likely a passing fault."""
+        if choices.codes:
+            self.available_modes = choices.codes
+            self.custom_profiles = choices.profiles
+            self._modes_read_at = time.monotonic()
+
+    def publish_mode_choices(self, choices: ModeChoices) -> None:
+        self._keep_mode_choices(choices)
+        self.async_update_listeners()
+
+    def publish_operating_mode(self, mode: CurrentMode) -> None:
+        self.current_mode = mode
         self.async_update_listeners()
 
     def publish_battery_export(self, export: BatteryExport) -> None:
@@ -323,6 +393,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     def publish_ac_charge_mode(self, value: AcChargeMode) -> None:
         self.ac_charge_mode = value
+        self.remember_ac_grid_power(value.grid_power)
         self.async_update_listeners()
 
     def publish_dc_charge_mode(self, value: DcChargeMode) -> None:
@@ -331,6 +402,10 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     def publish_dc_charge_setting(self, value: DcChargeSetting) -> None:
         self.dc_charge_setting = value
+        self.async_update_listeners()
+
+    def publish_solar_priority(self, value: SolarPriority) -> None:
+        self.solar_priority = value
         self.async_update_listeners()
 
     def publish_v2x_enabled(self, value: bool) -> None:
@@ -359,15 +434,17 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 self._storm_read_at = _retry_read_at(now, self._storm_failures)
 
     async def async_update_pv_names(self) -> None:
-        """Name the plant's PV string devices as in the app, where allowed.
+        """Send the app's PV string names to Sigenergy ESS, which uses them.
 
-        Sign-in and rate-limit errors are raised; an inverter whose names
+        Nothing is read for a Sigenergy ESS that can't take them. Sign-in and rate-limit errors are raised; an inverter whose names
         cannot be read is left as it is.
         """
-        registry = dr.async_get(self.hass)
+        if not can_send_pv_names(self.hass, MODBUS_DOMAIN):
+            self.pv_names_taken = False
+            return
+        plant_entry_id = self.config_entry.data[CONF_PLANT_ENTRY_ID]
         devices = find_pv_string_devices(
-            registry, self.config_entry.data[CONF_PLANT_ENTRY_ID], MODBUS_DOMAIN,
-            normalize_serial,
+            dr.async_get(self.hass), plant_entry_id, MODBUS_DOMAIN, normalize_serial
         )
         names: dict[str, dict[int, str]] = {}
         for serial in sorted({device.serial for device in devices}):
@@ -380,7 +457,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 names[serial] = found
         self.pv_name_counts = {serial: len(found) for serial, found in names.items()}
         if names:
-            await async_apply_pv_names(self.hass, self.pv_name_store, devices, names)
+            self.pv_names_taken = await async_send_pv_names(
+                self.hass, self.pv_name_store, plant_entry_id, MODBUS_DOMAIN, devices, names
+            )
 
     def publish_smart_load(self, load_id: int, state: SmartLoadState) -> None:
         self.smart_load_states = {**self.smart_load_states, load_id: state}
@@ -419,6 +498,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                     ("dc_charge_setting", self.session.async_dc_charge_setting),
                     ("v2x_enabled", self.session.async_v2x_enabled),
                 ]
+                if self.allow_control:
+                    # Shown only by a control, so not asked for without it.
+                    reads.append(("solar_priority", self.session.async_solar_priority))
             if self.soc_range is None:
                 # The charge limit's and both battery boost cut-offs' range.
                 reads.append(("soc_range", self.session.async_soc_range))
@@ -439,6 +521,8 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                     _LOGGER.debug("mySigen %s read failed: %s", name, err)
                     setattr(self, name, frozenset() if name == "ac_supported_modes" else None)
                     failed = True
+            if self.allow_control and self.has_ac_charger and self.ac_charge_mode is not None:
+                self.remember_ac_grid_power(self.ac_charge_mode.grid_power)
             self._charger_failures = self._charger_failures + 1 if failed else 0
             if failed:
                 self._charger_read_at = _retry_read_at(now, self._charger_failures)
@@ -567,18 +651,33 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 return
             await self._async_read_settings_locked()
 
+    @property
+    def _modes_due(self) -> bool:
+        """List the modes at first, hourly, and for a profile not known yet."""
+        mode = self.current_mode
+        return (
+            not self.available_modes
+            or time.monotonic() - self._modes_read_at >= _MODES_RECHECK
+            or (
+                mode is not None and mode.profile_id is not None
+                and mode.profile_id not in self.custom_profiles.values()
+            )
+        )
+
     async def _async_read_settings_locked(self) -> None:
         self._settings_read_at = time.monotonic()
-        if self.allow_control and not self.available_modes:
+        if self.allow_control and self._modes_due:
             try:
-                self.available_modes = await self.session.async_available_modes()
+                choices = await self.session.async_mode_choices()
             except (MySigenConnectionError, MySigenPermissionError) as err:
                 _LOGGER.debug("mySigen mode list read failed: %s", err)
+            else:
+                self._keep_mode_choices(choices)
         reads = [("peak_shaving", self.session.async_peak_shaving)]
         if self.allow_control:
             # Shown only by controls, so not asked for without them.
             reads += [
-                ("operating_mode", self.session.async_operating_mode),
+                ("current_mode", self.session.async_current_mode),
                 ("battery_export", self.session.async_battery_export),
                 ("grid_current_limit", self.session.async_grid_current_limit),
                 ("ai_settings", self.session.async_ai_settings),
@@ -586,8 +685,13 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         for name, read in reads:
             try:
                 setattr(self, name, await read())
-            except (MySigenConnectionError, MySigenPermissionError) as err:
+                self.setting_problems[name] = "not_reported"
+            except MySigenPermissionError as err:
+                _LOGGER.debug("mySigen %s read not allowed: %s", name, err)
+                self.setting_problems[name] = "not_allowed"
+            except MySigenConnectionError as err:
                 _LOGGER.debug("mySigen %s read failed: %s", name, err)
+                self.setting_problems[name] = "read_failed"
         if self.allow_grid_disconnect:
             await self._async_read_grid_locked()
 
@@ -606,6 +710,13 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.last_success = dt_util.utcnow()
         self._published += 1
         self.async_set_updated_data(MySigenData(status, gateway))
+
+    async def async_restore_sign_in(self) -> None:
+        """Use the sign-in saved before the restart, if there is one."""
+        self.session.restore(await self._saved_sign_in.async_load(*self._account))
+
+    async def _async_save_sign_in(self, refresh_token: str) -> None:
+        await self._saved_sign_in.async_save(*self._account, refresh_token)
 
     @property
     def rate_limit_wait(self) -> float:

@@ -11,6 +11,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .api import MySigenSession, normalize_serial
 from .const import MODBUS_DOMAIN
+from .overlap import GRID_SENSORS
 
 LINK_OK = None
 NO_LOCAL_SERIAL = "no_local_serial"
@@ -108,3 +109,30 @@ def plant_grid_state(hass: HomeAssistant, plant_entry_id: str) -> str | None:
     except (AttributeError, KeyError, TypeError):
         return None
     return _PLANT_GRID_STATES.get(value)
+
+
+def modbus_plant_values(hass: HomeAssistant, plant_entry_id: str) -> dict:
+    """The Modbus integration's latest plant values; empty without a reading.
+
+    Registers are read whether or not their entities are enabled.
+    """
+    try:
+        coordinator = hass.data[MODBUS_DOMAIN][plant_entry_id]["coordinator"]
+        if not coordinator.last_update_success:
+            return {}
+        values = coordinator.data["plant"]
+    except (AttributeError, KeyError, TypeError):
+        return {}
+    return values if isinstance(values, dict) else {}
+
+
+def modbus_grid_entities(hass: HomeAssistant, plant_entry_id: str) -> dict[str, str]:
+    """The add-on's grid sensor keys -> the Modbus entity with the same value."""
+    found: dict[str, str] = {}
+    for entity in er.async_entries_for_config_entry(er.async_get(hass), plant_entry_id):
+        if entity.platform != MODBUS_DOMAIN or entity.domain != "sensor":
+            continue
+        for key, modbus_key in GRID_SENSORS.items():
+            if entity.unique_id.endswith(f"_{modbus_key}"):
+                found[key] = entity.entity_id
+    return found

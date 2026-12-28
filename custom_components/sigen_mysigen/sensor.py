@@ -39,7 +39,9 @@ from .const import DOMAIN
 from .control import RESULTS
 from .coordinator import MySigenCoordinator
 from .entity import MySigenEntity
+from .grid_sensors import async_check_grid_sensors, async_grid_sensors_wanted
 from .modules import INFO, PACK, READINGS
+from .overlap import GRID_SENSORS
 
 _VOLT = (SensorDeviceClass.VOLTAGE, UnitOfElectricPotential.VOLT, 1)
 _AMPERE = (SensorDeviceClass.CURRENT, UnitOfElectricCurrent.AMPERE, 2)
@@ -203,10 +205,27 @@ async def async_setup_entry(
         ]
 
     def gateway_entities() -> list[SensorEntity]:
+        # Where Sigenergy ESS has the six grid sensors, they are left to it.
+        skip = () if async_grid_sensors_wanted(hass, coordinator) else GRID_SENSORS
         return [
-            *(GatewayMeasurement(coordinator, key) for key in GATEWAY_MEASUREMENTS),
+            *(
+                GatewayMeasurement(coordinator, key)
+                for key in GATEWAY_MEASUREMENTS if key not in skip
+            ),
             *(GatewayText(coordinator, key) for key in GATEWAY_TEXTS),
         ]
+
+    # The Modbus values can arrive later than this start, or with a firmware
+    # update, so look again at each update until the notice is shown.
+    checked = False
+
+    @callback
+    def check_grid_sensors() -> None:
+        nonlocal checked
+        if not checked:
+            checked = async_check_grid_sensors(hass, coordinator)
+
+    entry.async_on_unload(coordinator.async_add_listener(check_grid_sensors))
 
     # Add Gateway sensors when mySigen gave Gateway readings now, or did on an
     # earlier start. A failed read at startup must not make them disappear.
@@ -421,7 +440,7 @@ class BatteryModuleSensor(MySigenEntity, SensorEntity):
         super().__init__(
             coordinator, key, unique_key=f"battery_{module.serial}_{spec.reading}"
         )
-        # The module's own device, registered to the Modbus plant's entry.
+        # The module's own device, which setup has registered.
         self.device_entry = device
         self._serial = module.serial
         self._spec = spec

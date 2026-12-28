@@ -20,9 +20,15 @@ from .api import (
     MySigenRateLimitError,
     masked_shape,
 )
-from .const import CONF_PLANT_ENTRY_ID, DOMAIN, MODBUS_DOMAIN
-from .link import local_inverter_serials
+from .const import (
+    CONF_GRID_SENSORS_IN_MODBUS,
+    CONF_PLANT_ENTRY_ID,
+    DOMAIN,
+    MODBUS_DOMAIN,
+)
+from .link import local_inverter_serials, modbus_plant_values
 from .modules import SOURCES
+from .overlap import modbus_has_grid_readings
 
 TO_REDACT = {CONF_USERNAME, CONF_PASSWORD}
 
@@ -81,6 +87,34 @@ async def _ac_charger_probe(coordinator: Any) -> dict[str, Any]:
     return result
 
 
+async def _solar_priority_probe(coordinator: Any) -> dict[str, Any]:
+    """Who shares surplus solar, read once for this download on any plant.
+
+    Shows how mySigen lists devices the add-on can't order yet. The profile's
+    settings stay out: only the devices' codes and the field names are kept.
+    """
+    if wait := coordinator.rate_limit_wait:
+        return {"probe": f"rate limited: waiting {wait:.0f} s"}
+    try:
+        solar = await coordinator.session.async_solar_priority()
+    except MySigenRateLimitError as err:
+        wait = coordinator.note_rate_limit(err)
+        return {"probe": f"rate limited: waiting {wait:.0f} s"}
+    except MySigenError as err:
+        return {"probe": f"unavailable: {type(err).__name__}: {err}"}
+    if solar is None:
+        return {"probe": "no priority list"}
+    keep = ("loadsType", "sgDeviceType", "smartLoadsPath", "priority")
+    return {
+        "first": solar.first,
+        "devices": [
+            {name: _small_ints(entry.get(name)) for name in keep}
+            for entry in solar.raw["pvPriority"] if isinstance(entry, dict)
+        ],
+        "profile_fields": sorted(solar.raw),
+    }
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
@@ -130,6 +164,11 @@ async def async_get_config_entry_diagnostics(
         ),
         "rate_limit_wait_seconds": round(coordinator.rate_limit_wait),
     }
+    # Which way the sign-in went, never what it was done with.
+    result["sign_in"] = {
+        "method": coordinator.session.signed_in_with,
+        "code_required": coordinator.session.waiting_for_code,
+    }
     if status is not None:
         result["battery_override"] = {
             "enabled": status.enabled,
@@ -150,6 +189,12 @@ async def async_get_config_entry_diagnostics(
         "detected": coordinator.has_gateway,
         "readings": sorted(gateway.values) if gateway else None,
         "texts": sorted(gateway.texts) if gateway else None,
+        # Whether the six grid sensors are left to Sigenergy ESS, and whether
+        # its Modbus values match mySigen's right now.
+        "grid_sensors_in_modbus": bool(entry.data.get(CONF_GRID_SENSORS_IN_MODBUS)),
+        "modbus_matches_now": modbus_has_grid_readings(
+            gateway.values, modbus_plant_values(hass, plant_entry_id)
+        ) if gateway else None,
     }
 
     # Structure of the Gateway answer, with every value masked. It is read
@@ -175,6 +220,8 @@ async def async_get_config_entry_diagnostics(
     result["settings"] = {
         "available_modes": sorted(coordinator.available_modes),
         "operating_mode": coordinator.operating_mode,
+        # A count only; the names people gave their profiles stay out.
+        "custom_profiles": len(coordinator.custom_profiles),
         "battery_export": None if export is None else {
             "allowed": export.allowed, "allowed_in_effect": export.allowed_in_effect,
             "installer": export.installer,
@@ -182,6 +229,8 @@ async def async_get_config_entry_diagnostics(
         "peak_shaving": None if peak is None else {
             "enabled": peak.enabled, "time_slots": len(peak.slots),
             "single_limit_kw": peak.single_limit,
+            "unknown_reason": peak.single_limit_problem,
+            "reserved_soc": peak.reserved_soc,
         },
         "grid_connection": None if grid is None else {
             "state": grid.state, "offered": grid.offered,
@@ -198,6 +247,12 @@ async def async_get_config_entry_diagnostics(
             "strategy": coordinator.ai_settings.strategy,
         },
         "last_setting": coordinator.last_setting,
+        "missing": {
+            name: reason for name in ("battery_export", "peak_shaving")
+            # Battery export is not asked for while control is off.
+            if (name == "peak_shaving" or coordinator.allow_control)
+            and (reason := coordinator.missing_reason(name))
+        },
     }
     watch = coordinator.storm_watch
 
@@ -220,10 +275,11 @@ async def async_get_config_entry_diagnostics(
         ],
     }
     # Counts only: the names themselves and the serial numbers stay out.
-    memory = coordinator.pv_name_store.memory
+    waiting = coordinator.pv_name_store.applied
     result["pv_string_names"] = {
         "names_per_inverter": sorted(coordinator.pv_name_counts.values()),
-        "devices_named_by_addon": None if memory is None else len(memory.applied),
+        "taken_by_sigenergy_ess": coordinator.pv_names_taken,
+        "earlier_names_to_hand_over": None if waiting is None else len(waiting),
     }
     dc_mode = coordinator.dc_charge_mode
     dc_setting = coordinator.dc_charge_setting
@@ -261,10 +317,15 @@ async def async_get_config_entry_diagnostics(
         "mode_fields": None if ac_mode is None else sorted(ac_mode.raw),
         "battery_boost": None if ac_mode is None else ac_mode.boost,
         "boost_cutoff": None if ac_mode is None else ac_mode.boost_cutoff,
+        "grid_charging": None if ac_mode is None else ac_mode.grid_charging,
+        "max_grid_power_kw": None if ac_mode is None else ac_mode.grid_power,
+        "remembered_grid_power_kw": coordinator.ac_grid_power,
         "supported_modes": sorted(coordinator.ac_supported_modes),
         "session_energy_kwh": coordinator.ac_session_energy,
         **await _ac_charger_probe(coordinator),
     }
+
+    result["solar_priority"] = await _solar_priority_probe(coordinator)
 
     # Positions and which readings arrived; the serial numbers stay out.
     reader = coordinator.modules

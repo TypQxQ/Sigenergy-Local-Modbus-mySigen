@@ -34,7 +34,11 @@ def _load_diagnostics():
         "homeassistant.loader": {"async_get_integration": None},
         "sigen_mysigen_diag_pkg": {"__path__": []},
         "sigen_mysigen_diag_pkg.api": None,
-        "sigen_mysigen_diag_pkg.link": {"local_inverter_serials": lambda hass, entry: set()},
+        "sigen_mysigen_diag_pkg.link": {
+            "local_inverter_serials": lambda hass, entry: set(),
+            "modbus_plant_values": lambda hass, entry: {},
+        },
+        "sigen_mysigen_diag_pkg.overlap": {"modbus_has_grid_readings": lambda *values: False},
         "sigen_mysigen_diag_pkg.modules": {"SOURCES": ()},
     }
     saved = {name: sys.modules.get(name) for name in stubs}
@@ -171,6 +175,26 @@ class TestProbe(unittest.IsolatedAsyncioTestCase):
         result = await diagnostics._ac_charger_probe(_coordinator(session, wait=30.0))
         self.assertTrue(result["probe"].startswith("rate limited"))
         self.assertEqual(session.asked, [])
+
+
+class TestSolarPriorityProbe(unittest.IsolatedAsyncioTestCase):
+    async def test_only_codes_and_field_names(self):
+        class Session:
+            async def async_solar_priority(self):
+                return api.parse_solar_priority({
+                    "stationId": "42", "exportLimit": 5.5,
+                    "pvPriority": [{"loadsType": 1, "sgDeviceType": 4, "smartLoadsPath": None,
+                                    "priority": 2, "name": "Home"}],
+                })
+
+        result = await diagnostics._solar_priority_probe(_coordinator(Session()))
+        self.assertEqual(result, {
+            "first": None,
+            "devices": [{"loadsType": 1, "sgDeviceType": 4, "smartLoadsPath": None, "priority": 2}],
+            "profile_fields": ["exportLimit", "pvPriority", "stationId"],
+        })
+        result = await diagnostics._solar_priority_probe(_coordinator(Session(), wait=30.0))
+        self.assertEqual(result, {"probe": "rate limited: waiting 30 s"})
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import (
+    MAX_AC_GRID_POWER_KW,
     MAX_OVERRIDE_MINUTES,
     MAX_PEAK_SHAVING_KW,
     MAX_POWER_LIMIT_KW,
@@ -23,6 +24,7 @@ from .commands import async_run_setting
 from .const import CONF_OVERRIDE_MINUTES, CONF_OVERRIDE_POWER
 from .control import (
     async_set_ac_boost_cutoff,
+    async_set_ac_grid_power,
     async_set_dc_boost_cutoff,
     async_set_dc_discharge_floor,
     async_set_dc_stop_level,
@@ -46,6 +48,7 @@ async def async_setup_entry(
         OverrideDuration(coordinator, "battery_override_duration"),
         OverridePowerLimit(coordinator, "battery_override_power_limit"),
         PeakShavingLimit(coordinator, "peak_shaving_limit"),
+        PeakShavingReservedLevel(coordinator, "peak_shaving_reserved_soc"),
         GridCurrentLimitNumber(coordinator, "grid_current_limit"),
     ]
     if coordinator.has_dc_charger:
@@ -55,7 +58,10 @@ async def async_setup_entry(
             DcBoostCutoffLevel(coordinator, "dc_charger_boost_cutoff_level"),
         ]
     if coordinator.has_ac_charger:
-        entities.append(AcBoostCutoffLevel(coordinator, "ac_charger_boost_cutoff_level"))
+        entities += [
+            AcBoostCutoffLevel(coordinator, "ac_charger_boost_cutoff_level"),
+            AcMaxGridPower(coordinator, "ac_charger_max_grid_power"),
+        ]
     async_add_entities(entities)
 
 
@@ -114,8 +120,10 @@ class PeakShavingLimit(MySigenEntity, NumberEntity):
     """The grid power the plant tries to stay under while peak shaving is on.
 
     The value shows when the schedule has a single time slot, and only then
-    can it be changed. With no slot or several, it shows unknown, the
-    `time_slots` attribute says why, and a change is refused with the reason.
+    can it be changed. Otherwise it shows unknown, the `unknown_reason`
+    attribute says why, and a change is refused with the reason. It is not
+    shown as unavailable then: Home Assistant hides the attributes of an
+    unavailable entity.
     """
 
     _attr_entity_registry_enabled_default = False
@@ -126,23 +134,50 @@ class PeakShavingLimit(MySigenEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
 
     @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.peak_shaving is not None
-
-    @property
     def native_value(self) -> float | None:
         peak = self.coordinator.peak_shaving
         return peak.single_limit if peak is not None else None
 
     @property
-    def extra_state_attributes(self) -> dict[str, int] | None:
+    def extra_state_attributes(self) -> dict[str, int | str | None]:
         peak = self.coordinator.peak_shaving
-        return {"time_slots": len(peak.slots)} if peak is not None else None
+        if peak is None:
+            return {"unknown_reason": self.coordinator.missing_reason("peak_shaving")}
+        attributes: dict[str, int | str | None] = {"time_slots": len(peak.slots)}
+        if problem := peak.single_limit_problem:
+            attributes["unknown_reason"] = problem
+        return attributes
 
     async def async_set_native_value(self, value: float) -> None:
         await async_run_setting(
             self.coordinator,
             async_set_peak_shaving(self.coordinator, limit_kw=round(float(value), 1)),
+        )
+
+
+class PeakShavingReservedLevel(MySigenEntity, NumberEntity):
+    """The battery level mySigen keeps for peak shaving."""
+
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_mode = NumberMode.BOX
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> float | None:
+        peak = self.coordinator.peak_shaving
+        return peak.reserved_soc if peak is not None else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        await async_run_setting(
+            self.coordinator,
+            async_set_peak_shaving(self.coordinator, reserved_soc=int(round(value))),
         )
 
 
@@ -278,4 +313,36 @@ class AcBoostCutoffLevel(_DcLevel):
     async def async_set_native_value(self, value: float) -> None:
         await async_run_setting(self.coordinator, async_set_ac_boost_cutoff(
             self.coordinator, level=int(round(value)),
+        ))
+
+
+class AcMaxGridPower(MySigenEntity, NumberEntity):
+    """The most grid power for charging the car while grid charging is on.
+
+    mySigen forgets it while grid charging is off. The value kept in Home
+    Assistant is shown then, and is used when grid charging is switched on.
+    """
+
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 0.1
+    _attr_native_max_value = MAX_AC_GRID_POWER_KW
+    _attr_native_step = 0.1
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_mode = NumberMode.BOX
+
+    @property
+    def available(self) -> bool:
+        mode = self.coordinator.ac_charge_mode
+        return super().available and mode is not None and mode.grid_charging is not None
+
+    @property
+    def native_value(self) -> float | None:
+        mode = self.coordinator.ac_charge_mode
+        if mode is not None and mode.grid_charging:
+            return mode.grid_power
+        return self.coordinator.ac_grid_power
+
+    async def async_set_native_value(self, value: float) -> None:
+        await async_run_setting(self.coordinator, async_set_ac_grid_power(
+            self.coordinator, power_kw=float(value),
         ))
