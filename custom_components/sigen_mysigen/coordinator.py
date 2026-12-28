@@ -105,6 +105,21 @@ _READ_RETRY = 60.0
 # enough not to bother the service, short enough that a Gateway that was
 # added, or an answer that was a temporary error, is picked up the same day.
 _GATEWAY_RECHECK = 3600.0
+# Reads that only feed entities that start disabled -> those entities, as
+# (platform, key). Each is made only while one of them is enabled. Reads that
+# feed an entity that starts enabled are not listed: they are always made.
+_READ_FOR: dict[str, tuple[tuple[str, str], ...]] = {
+    "mode_choices": (("select", "operating_mode"),),
+    # The Sigen AI controls are available only in Sigen AI mode.
+    "current_mode": (
+        ("select", "operating_mode"), ("select", "ai_strategy"), ("switch", "vacation_mode"),
+    ),
+    "battery_export": (("switch", "battery_export"),),
+    "grid_current_limit": (("number", "grid_current_limit"),),
+    "ai_settings": (("select", "ai_strategy"), ("switch", "vacation_mode")),
+    "grid_connection": (("switch", "grid_disconnect"),),
+    "solar_priority": (("select", "solar_priority"),),
+}
 
 
 def _write_session(hass: HomeAssistant) -> Any:
@@ -342,6 +357,22 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             "at": dt_util.utcnow().isoformat(),
         }
 
+    def _read_wanted(self, name: str) -> bool:
+        """Whether an entity that shows this read is enabled.
+
+        Taken from the entity registry, which knows it before the entities are
+        added. Home Assistant reloads the entry when one is enabled.
+        """
+        registry = er.async_get(self.hass)
+        for platform, key in _READ_FOR[name]:
+            entity_id = registry.async_get_entity_id(
+                platform, DOMAIN, f"{self.config_entry.entry_id}_{key}"
+            )
+            entity = registry.async_get(entity_id) if entity_id else None
+            if entity is not None and not entity.disabled:
+                return True
+        return False
+
     def missing_reason(self, name: str) -> str | None:
         """Why a plant setting has no value, or None when it has one."""
         if getattr(self, name) is not None:
@@ -521,9 +552,10 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                     ("dc_charge_setting", self.session.async_dc_charge_setting),
                     ("v2x_enabled", self.session.async_v2x_enabled),
                 ]
-                if self.allow_control:
-                    # Shown only by a control, so not asked for without it.
+                if self.allow_control and self._read_wanted("solar_priority"):
                     reads.append(("solar_priority", self.session.async_solar_priority))
+                else:
+                    self.solar_priority = None
             if self.soc_range is None:
                 # The charge limit's and both battery boost cut-offs' range.
                 reads.append(("soc_range", self.session.async_soc_range))
@@ -759,7 +791,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     async def _async_read_settings_locked(self) -> None:
         self._settings_read_at = time.monotonic()
-        if self.allow_control and self._modes_due:
+        if self.allow_control and self._read_wanted("mode_choices") and self._modes_due:
             try:
                 choices = await self.session.async_mode_choices()
             except (MySigenConnectionError, MySigenPermissionError) as err:
@@ -769,12 +801,22 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         reads = [("peak_shaving", self.session.async_peak_shaving)]
         if self.allow_control:
             # Shown only by controls, so not asked for without them.
-            reads += [
+            for name, read in (
                 ("current_mode", self.session.async_current_mode),
                 ("battery_export", self.session.async_battery_export),
                 ("grid_current_limit", self.session.async_grid_current_limit),
                 ("ai_settings", self.session.async_ai_settings),
-            ]
+            ):
+                # The AI settings are read once at each start in any case: they
+                # tell whether the plant gets the vacation mode switch.
+                if self._read_wanted(name) or (
+                    name == "ai_settings" and name not in self.setting_problems
+                ):
+                    reads.append((name, read))
+                else:
+                    # An old value must not stay on show in diagnostics.
+                    setattr(self, name, None)
+                    self.setting_problems[name] = "not_enabled"
         for name, read in reads:
             try:
                 setattr(self, name, await read())
@@ -785,7 +827,7 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             except MySigenConnectionError as err:
                 _LOGGER.debug("mySigen %s read failed: %s", name, err)
                 self.setting_problems[name] = "read_failed"
-        if self.allow_grid_disconnect:
+        if self.allow_grid_disconnect and self._read_wanted("grid_connection"):
             await self._async_read_grid_locked()
 
     def record_command(self, action: str, result: str) -> None:
