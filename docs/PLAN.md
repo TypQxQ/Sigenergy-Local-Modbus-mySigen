@@ -10,7 +10,7 @@
 ![Needs testers](https://img.shields.io/badge/needs_testers-13-f0a500?style=for-the-badge)
 ![Planned](https://img.shields.io/badge/planned-1-0969da?style=for-the-badge)
 
-<sub>Updated 28 December 2026 · version 0.3.0b1</sub>
+<sub>Updated 28 December 2026 · version 0.2.1b1</sub>
 
 </div>
 
@@ -39,9 +39,9 @@
 | 🚗 | **DC charger** | Charging mode, battery boost and its cut-off are confirmed on one charger and V2X reads correctly; the charge limit, V2X minimum and V2X switch still need a charger |
 | 🗂️ | **Custom profiles** | New in 0.2.0: choose the app's own profiles as operating mode; one tester sees them all, but nobody has reported switching to one, and it is unknown whether profiles are shared between accounts |
 | 🪫 | **Peak shaving reserved level** | New in 0.2.0: change the battery level kept for peak shaving; tried on one plant only |
-| 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes, the cut-off and grid charging (new in 0.2.0) are untried, as is choosing 1 phase, 3 phases or automatic (new in 0.3.0) |
-| 📅 | **Planned loads** | New in 0.3.0: tell Sigen AI in advance about a large load; the list has been read on one plant, but adding and removing are untried, and it is unknown how much Sigen AI adapts |
-| 💰 | **Electricity prices** | New in 0.3.0: the buy and sell price now, for the Energy dashboard; read on one plant, not yet compared with the app |
+| 🔋 | **AC charger** | Changing the charging mode is confirmed on one charger; battery boost was not applied in Sigen AI mode, and boost in other modes, the cut-off and grid charging (new in 0.2.0) are untried, as is choosing 1 phase, 3 phases or automatic (new in 0.2.1) |
+| 📅 | **Planned loads** | New in 0.2.1: tell Sigen AI in advance about a large load; the list has been read on one plant, but adding and removing are untried, and it is unknown how much Sigen AI adapts |
+| 💰 | **Electricity prices** | New in 0.2.1: the buy and sell price now, for the Energy dashboard; read on one plant, not yet compared with the app |
 | 💡 | **Smart loads** | On/off switches and Auto/Manual control for SigenStor and Gateway ports, each tried on one plant only, and from 0.2.0 for Shelly devices paired with mySigen, which need testers |
 | 🎯 | **Sigen AI strategy preference** | Profit Max, Balanced Energy or Self-use First; tried on one plant only |
 | 🏖️ | **Sigen AI vacation mode** | A switch, as in the app; switched on one plant only |
