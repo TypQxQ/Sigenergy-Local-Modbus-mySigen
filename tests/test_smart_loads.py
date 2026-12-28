@@ -32,10 +32,10 @@ LIST = [
     _row(134388, 1, "Hot Water", "GW-1"),
     # The generator card the plant also lists.
     {"id": -1, "type": 1, "title": "GENERATOR", "name": "Generator", "loadPath": None},
-    # Not controllable, on a plain inverter, unknown device, odd values.
+    # Not controllable, on a plain inverter, no device, odd values.
     _row(5, 3, "Pump", "AIO-1", isControllable=False),
     _row(6, 4, "Heater", "INV-1"),
-    _row(7, 5, "Shelly", "SOMEWHERE-ELSE"),
+    _row(7, 5, "No device", ""),
     _row(8, None, "No port", "AIO-1"),
     _row("x", 6, "No id", "AIO-1"),
 ]
@@ -56,8 +56,32 @@ class TestParsing(unittest.TestCase):
         ))
         for bad in (None, {}, [None, 3]):
             self.assertEqual(api.parse_smart_loads(bad, KINDS), ())
-        # Without the device tree no load can be placed.
-        self.assertEqual(api.parse_smart_loads(LIST, {}), ())
+
+    def test_a_paired_device_of_another_make(self):
+        # As hdegooijerLeanData described a Shelly plug in discussion 20: its
+        # own MAC address, also when the device tree has it with some type.
+        shelly = _row(9, 3, "Shelly", "a0b1c2d3e4f5", loadKey=4, deviceSnCode="")
+        for kinds in (KINDS, {**KINDS, "A0B1C2D3E4F5": 11}):
+            loads = api.parse_smart_loads([shelly, LIST[0]], kinds)
+            self.assertEqual(loads, (
+                api.SmartLoad(134389, 2, "Other", "sigenstor"),
+                api.SmartLoad(9, 3, "Shelly", "third_party"),
+            ))
+            self.assertEqual([load.port for load in loads], [2, None])
+        # Not when mySigen does not let it be controlled.
+        self.assertEqual(api.parse_smart_loads([{**shelly, "isControllable": False}], KINDS), ())
+
+    def test_a_paired_device_with_a_shared_number_is_left_out(self):
+        # A change names only the number, so it could reach the other load.
+        shelly = _row(9, 1, "Shelly", "MAC-1")
+        gateway = LIST[1]
+        for rows in ([shelly, gateway], [gateway, shelly]):
+            self.assertEqual(
+                api.parse_smart_loads(rows, KINDS),
+                (api.SmartLoad(134388, 1, "Hot Water", "gateway"),),
+            )
+        for other in (_row(10, 1, "Plug", "MAC-2"), _row(5, 1, "Pump", "AIO-1", isControllable=False)):
+            self.assertEqual(api.parse_smart_loads([shelly, other], KINDS), ())
 
     def test_a_load_without_a_name_is_named_by_its_port(self):
         self.assertEqual(api.parse_smart_loads([_row(9, 2, " ", "AIO-1")], KINDS)[0].name, "2")
@@ -223,7 +247,8 @@ class TestRequests(unittest.IsolatedAsyncioTestCase):
 
     async def test_list_and_states_are_read_with_the_station(self):
         tree = _Response(200, {"code": 0, "data": {"snCode": "AIO-1", "deviceType": 2,
-                                                   "nodeList": [{"snCode": "GW-1", "deviceType": 8}]}})
+                                                   "nodeList": [{"snCode": "GW-1", "deviceType": 8},
+                                                                {"snCode": "INV-1", "deviceType": 3}]}})
         listed = _Response(200, {"code": 0, "data": LIST})
         states = _Response(200, {"code": 0, "data": STATES})
         http, client = self._client(tree, listed, states)

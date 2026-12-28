@@ -164,6 +164,11 @@ async def async_get_config_entry_diagnostics(
         ),
         "rate_limit_wait_seconds": round(coordinator.rate_limit_wait),
     }
+    # Which way the sign-in went, never what it was done with.
+    result["sign_in"] = {
+        "method": coordinator.session.signed_in_with,
+        "code_required": coordinator.session.waiting_for_code,
+    }
     if status is not None:
         result["battery_override"] = {
             "enabled": status.enabled,
@@ -283,10 +288,11 @@ async def async_get_config_entry_diagnostics(
             point.sell is not None for point in prices.points),
     }
     # Counts only: the names themselves and the serial numbers stay out.
-    memory = coordinator.pv_name_store.memory
+    waiting = coordinator.pv_name_store.applied
     result["pv_string_names"] = {
         "names_per_inverter": sorted(coordinator.pv_name_counts.values()),
-        "devices_named_by_addon": None if memory is None else len(memory.applied),
+        "taken_by_sigenergy_ess": coordinator.pv_names_taken,
+        "earlier_names_to_hand_over": None if waiting is None else len(waiting),
     }
     dc_mode = coordinator.dc_charge_mode
     dc_setting = coordinator.dc_charge_setting

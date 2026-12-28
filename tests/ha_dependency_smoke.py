@@ -25,6 +25,7 @@ import probatio
 from homeassistant import loader
 from homeassistant.config_entries import ConfigEntries, ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -337,6 +338,193 @@ async def check_profiles_and_grid_charging(hass):
         assert power.available and power.native_value == shown
 
 
+async def check_module_devices(hass):
+    """Modules move from the plant's entry to the add-on's with everything kept."""
+    addon = importlib.import_module(PACKAGE)
+    const = importlib.import_module(f"{PACKAGE}.const")
+    modules = importlib.import_module(f"{PACKAGE}.modules")
+    devices, entities = dr.async_get(hass), er.async_get(hass)
+    plant = config_entry("sigen", "01PLANTM", "Plant", {})
+    entry = config_entry(const.DOMAIN, "01MODULES", "My plant", {const.CONF_PLANT_ENTRY_ID: "01PLANTM"})
+    for item in (plant, entry):
+        hass.config_entries._entries[item.entry_id] = item
+    inverter = devices.async_get_or_create(
+        config_entry_id="01PLANTM", identifiers={("sigen", "01PLANTM_inverter")},
+        name="Sigen Inverter", serial_number="INV1",
+    )
+
+    def identifiers(serial):
+        return {(const.DOMAIN, modules.module_identifier("01MODULES", serial))}
+
+    def make_old(serial):
+        device = devices.async_get_or_create(
+            config_entry_id="01PLANTM", identifiers=identifiers(serial),
+            name=f"Sigen battery module {serial}", via_device_id=inverter.id,
+        )
+        entity = entities.async_get_or_create(
+            "sensor", const.DOMAIN, f"01MODULES_battery_{serial}_soc", config_entry=entry,
+            device_id=device.id, suggested_object_id=f"module_{serial}_soc_mysigen",
+        )
+        return device, entity
+
+    def owned(entry_id):
+        return {device.id for device in dr.async_entries_for_config_entry(devices, entry_id)}
+
+    old = {serial: make_old(serial) for serial in ("A", "B")}
+    first, entity = old["A"]
+    devices.async_update_device(first.id, name_by_user="Bottom")
+    entities.async_update_entity(entity.entity_id, new_entity_id="sensor.my_own_id")
+    addon._take_over_module_devices(hass, entry, "01PLANTM")
+    await hass.async_block_till_done()
+    assert owned("01PLANTM") == {inverter.id}
+    assert owned("01MODULES") == {device.id for device, _ in old.values()}
+
+    # The normal registration finds the moved ones and changes nothing else.
+    listed = [SimpleNamespace(serial=s, position=s, inverter_serial="INV1") for s in ("A", "B")]
+    coordinator = SimpleNamespace(
+        modules=SimpleNamespace(modules=listed, data={modules.INFO: {}}), module_devices={})
+    addon._remove_old_devices(hass, entry, tuple(listed))
+    await addon._async_place_module_devices(hass, entry, coordinator, "en")
+    await hass.async_block_till_done()
+    moved = devices.async_get(first.id)
+    assert coordinator.module_devices["A"].id == first.id
+    assert (moved.name_by_user, moved.via_device_id) == ("Bottom", inverter.id)
+    kept = entities.async_get("sensor.my_own_id")
+    assert (kept.id, kept.device_id) == (entity.id, first.id)
+
+    # An older version ran in between and made a second device for A.
+    duplicate, _ = make_old("A")
+    assert duplicate.id != first.id
+    entities.async_update_entity("sensor.my_own_id", device_id=duplicate.id)
+    addon._take_over_module_devices(hass, entry, "01PLANTM")
+    await hass.async_block_till_done()
+    assert devices.async_get(duplicate.id) is None and entities.async_get("sensor.my_own_id")
+
+    # No modules listed is taken as a fault; a list without B removes B.
+    addon._remove_old_devices(hass, entry, ())
+    assert len(owned("01MODULES")) == 2
+    addon._remove_old_devices(hass, entry, tuple(listed[:1]))
+    assert owned("01MODULES") == {first.id}
+
+    # Home Assistant itself removes the rest with the entry, not the inverter.
+    devices.async_clear_config_entry("01MODULES")
+    assert not owned("01MODULES") and devices.async_get(inverter.id)
+
+
+async def check_pv_string_names(hass):
+    """Names are handed to Sigenergy ESS; no device is renamed here."""
+    addon = importlib.import_module(PACKAGE)
+    const = importlib.import_module(f"{PACKAGE}.const")
+    api = importlib.import_module(f"{PACKAGE}.api")
+    pv_names = importlib.import_module(f"{PACKAGE}.pv_names")
+    coordinator_module = importlib.import_module(f"{PACKAGE}.coordinator")
+    devices = dr.async_get(hass)
+    plant = config_entry("sigen", "01PLANTP", "Plant", {})
+    entry = config_entry(const.DOMAIN, "01PVNAMES", "My plant", {const.CONF_PLANT_ENTRY_ID: "01PLANTP"})
+    for item in (plant, entry):
+        hass.config_entries._entries[item.entry_id] = item
+    strings = {}
+    for serial in ("inv1", "inv2"):
+        inverter = devices.async_get_or_create(
+            config_entry_id="01PLANTP", identifiers={("sigen", f"01PLANTP_{serial}")},
+            name=serial, serial_number=serial,
+        )
+        strings[serial] = devices.async_get_or_create(
+            config_entry_id="01PLANTP", identifiers={("sigen", f"01PLANTP_{serial}_pv1")},
+            name=f"{serial} PV1", via_device_id=inverter.id,
+        ).id
+        # As a version before 0.2.0b5 left it.
+        devices.async_update_device(strings[serial], name_by_user=f"Old {serial}")
+    earlier = {strings["inv1"]: "Old inv1", strings["inv2"]: "Old inv2", "gone": "Old"}
+    store = pv_names.PvNameStore(hass, "01PVNAMES", "01PLANTP", const.DOMAIN)
+    await store._store.async_save({"applied": earlier, "offered": earlier})
+
+    reads = []
+
+    async def read_names(serial):
+        reads.append(serial)
+        if serial == "INV2" and len(reads) < 3:
+            raise api.MySigenConnectionError("no answer")
+        return {1: "Rear roof"}
+
+    coordinator = SimpleNamespace(
+        hass=hass, config_entry=entry, pv_name_store=store, pv_name_counts={},
+        pv_names_taken=None, session=SimpleNamespace(async_pv_names=read_names))
+
+    async def update():
+        await coordinator_module.MySigenCoordinator.async_update_pv_names(coordinator)
+
+    # A Sigenergy ESS without the action: nothing is read, nothing forgotten.
+    await update()
+    assert not reads and coordinator.pv_names_taken is False
+    assert await store.async_load() == earlier
+
+    calls, refuse = [], True
+
+    async def set_names(call):
+        if refuse:
+            raise ServiceValidationError("not loaded")
+        calls.append(dict(call.data))
+
+    # An action that takes other fields refuses the call without harm.
+    hass.services.async_register(
+        "sigen", "set_pv_string_names", set_names, schema=probatio.Schema({"other": str}))
+    await update()
+    assert coordinator.pv_names_taken is False and store.applied == earlier
+    hass.services.async_register("sigen", "set_pv_string_names", set_names)
+    await update()
+    assert coordinator.pv_names_taken is False and store.applied == earlier
+
+    # Only the inverter that was read hands its earlier name over.
+    refuse, reads[:] = False, []
+    await update()
+    assert coordinator.pv_names_taken and calls.pop() == {
+        "config_entry_id": "01PLANTP", "names": {"inv1": {1: "Rear roof"}},
+        "previous_names": {"inv1": {1: "Old inv1"}},
+    }
+    fresh = pv_names.PvNameStore(hass, "01PVNAMES", "01PLANTP", const.DOMAIN)
+    assert await fresh.async_load() == {strings["inv2"]: "Old inv2"}
+    await update()
+    assert calls.pop()["previous_names"] == {"inv2": {1: "Old inv2"}}
+    await update()
+    assert "previous_names" not in calls.pop()
+    fresh = pv_names.PvNameStore(hass, "01PVNAMES", "01PLANTP", const.DOMAIN)
+    assert await fresh.async_load() == {}
+
+    # Refused while the connection is removed: the plant's next one gets them.
+    await fresh.async_keep({strings["inv1"]: "Old inv1"})
+    refuse = True
+    await addon.async_remove_entry(hass, entry)
+    following = pv_names.PvNameStore(hass, "01NEXT", "01PLANTP", const.DOMAIN)
+    assert await following.async_load() == {strings["inv1"]: "Old inv1"}
+    refuse = False
+    await following.async_keep({})
+    following = pv_names.PvNameStore(hass, "01NEXT", "01PLANTP", const.DOMAIN)
+    assert await following.async_load() == {}
+
+    # Removing the connection asks for the default names.
+    await addon.async_remove_entry(hass, entry)
+    assert calls.pop() == {"config_entry_id": "01PLANTP", "names": {"inv1": {}, "inv2": {}}}
+    # The devices are Sigenergy ESS's to rename, so these are untouched.
+    assert {devices.async_get(i).name_by_user for i in strings.values()} == {"Old inv1", "Old inv2"}
+    hass.services.async_remove("sigen", "set_pv_string_names")
+
+
+async def check_saved_sign_in(hass, folder):
+    """Kept in a private file, for one account only, and gone when removed."""
+    sign_in = importlib.import_module(f"{PACKAGE}.sign_in")
+    saved = sign_in.SavedSignIn(hass, "01PLANT")
+    assert await saved.async_load("eu", "a") is None
+    await saved.async_save("eu", "a", "token")
+    path = Path(folder) / ".storage/sigen_mysigen.sign_in.01PLANT"
+    assert path.stat().st_mode & 0o077 == 0
+    again = sign_in.SavedSignIn(hass, "01PLANT")
+    assert await again.async_load("eu", "a") == "token"
+    assert await again.async_load("eu", "b") is None
+    await again.async_remove()
+    assert not path.exists()
+
+
 async def check_prices(hass):
     """The price follows the clock between reads, and a failed read keeps the list."""
     coordinator_module = importlib.import_module(f"{PACKAGE}.coordinator")
@@ -497,6 +685,8 @@ async def main():
         const.CONF_SCAN_INTERVAL, const.CONF_ALLOW_CONTROL, const.CONF_ALLOW_GRID_DISCONNECT,
     }
     assert form_field_names(await flow.async_step_reauth_confirm()) == {"password"}
+    flow._account = ("eu", "ha@example.invalid", "secret")
+    assert form_field_names(await flow.async_step_code()) == {"code"}
     assert form_field_names(await flow.async_step_reconfigure()) == {
         "username", "password", const.CONF_SCAN_INTERVAL, const.CONF_ALLOW_CONTROL,
         const.CONF_ALLOW_GRID_DISCONNECT, const.CONF_ENTITY_NAME_LANGUAGE,
@@ -531,6 +721,9 @@ async def main():
         await check_unknown_reasons(hass)
         await check_solar_priority(hass)
         await check_profiles_and_grid_charging(hass)
+        await check_saved_sign_in(hass, folder)
+        await check_module_devices(hass)
+        await check_pv_string_names(hass)
         await check_prices(hass)
         await check_ac_phases(hass)
         await check_planned_load_actions(hass, addon)

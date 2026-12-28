@@ -44,6 +44,7 @@ from .api import (
     MySigenPermissionError,
     MySigenRateLimitError,
     MySigenSession,
+    SignInGuard,
     OverrideStatus,
     SmartLoad,
     SmartLoadState,
@@ -57,7 +58,13 @@ from .api import (
     single_send_trace_config,
 )
 from .modules import INFO, ModuleReader
-from .pv_names import PvNameStore, async_apply_pv_names, find_pv_string_devices
+from .pv_names import (
+    PvNameStore,
+    async_send_pv_names,
+    can_send_pv_names,
+    find_pv_string_devices,
+)
+from .sign_in import SavedSignIn
 from .const import (
     CONF_ALLOW_CONTROL,
     CONF_ALLOW_GRID_DISCONNECT,
@@ -145,12 +152,20 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             name=f"{DOMAIN}_{entry.entry_id}",
             update_interval=timedelta(seconds=interval),
         )
+        # As it was at setup: Reconfigure changes the entry before the reload.
+        self._account = (entry.data[CONF_REGION], entry.data[CONF_USERNAME])
+        self._saved_sign_in = SavedSignIn(hass, entry.data[CONF_PLANT_ENTRY_ID])
         self.session = MySigenSession(
             async_get_clientsession(hass),
             entry.data[CONF_REGION],
             entry.data[CONF_USERNAME],
             entry.data[CONF_PASSWORD],
             write_session=_write_session(hass),
+            # Kept across setup attempts, like the rate limit below.
+            guard=hass.data.setdefault(DOMAIN, {}).setdefault(
+                f"{entry.entry_id}_sign_in", SignInGuard()
+            ),
+            save=self._async_save_sign_in,
         )
         self.last_success: datetime | None = None
         # Entity names in the plant's chosen language; None for Automatic.
@@ -233,13 +248,17 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.storm_watch: StormWatch | None = None
         self._storm_read_at = float("-inf")
         self._storm_failures = 0
-        # PV string names from the app: what the add-on set is kept here.
-        self.pv_name_store = PvNameStore(hass, entry.entry_id, DOMAIN)
+        # PV string names that earlier versions set, until handed over.
+        self.pv_name_store = PvNameStore(
+            hass, entry.entry_id, entry.data[CONF_PLANT_ENTRY_ID], DOMAIN
+        )
         # Inverters whose names were read the last time, with how many names.
         self.pv_name_counts: dict[str, int] = {}
+        # Whether Sigenergy ESS took them; None before the first attempt.
+        self.pv_names_taken: bool | None = None
         # Battery modules; set up once the device tree has been read.
         self.modules = ModuleReader(())
-        # Serial -> the module's device, registered to the Modbus plant entry.
+        # Serial -> the module's device.
         self.module_devices: dict[str, dr.DeviceEntry] = {}
         # None until mySigen has answered: True with readings, False without.
         # While False the Gateway is asked once an hour, not on every poll.
@@ -438,15 +457,17 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 self._storm_read_at = _retry_read_at(now, self._storm_failures)
 
     async def async_update_pv_names(self) -> None:
-        """Name the plant's PV string devices as in the app, where allowed.
+        """Send the app's PV string names to Sigenergy ESS, which uses them.
 
-        Sign-in and rate-limit errors are raised; an inverter whose names
+        Nothing is read for a Sigenergy ESS that can't take them. Sign-in and rate-limit errors are raised; an inverter whose names
         cannot be read is left as it is.
         """
-        registry = dr.async_get(self.hass)
+        if not can_send_pv_names(self.hass, MODBUS_DOMAIN):
+            self.pv_names_taken = False
+            return
+        plant_entry_id = self.config_entry.data[CONF_PLANT_ENTRY_ID]
         devices = find_pv_string_devices(
-            registry, self.config_entry.data[CONF_PLANT_ENTRY_ID], MODBUS_DOMAIN,
-            normalize_serial,
+            dr.async_get(self.hass), plant_entry_id, MODBUS_DOMAIN, normalize_serial
         )
         names: dict[str, dict[int, str]] = {}
         for serial in sorted({device.serial for device in devices}):
@@ -459,7 +480,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
                 names[serial] = found
         self.pv_name_counts = {serial: len(found) for serial, found in names.items()}
         if names:
-            await async_apply_pv_names(self.hass, self.pv_name_store, devices, names)
+            self.pv_names_taken = await async_send_pv_names(
+                self.hass, self.pv_name_store, plant_entry_id, MODBUS_DOMAIN, devices, names
+            )
 
     def publish_smart_load(self, load_id: int, state: SmartLoadState) -> None:
         self.smart_load_states = {**self.smart_load_states, load_id: state}
@@ -780,6 +803,13 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
         self.last_success = dt_util.utcnow()
         self._published += 1
         self.async_set_updated_data(MySigenData(status, gateway))
+
+    async def async_restore_sign_in(self) -> None:
+        """Use the sign-in saved before the restart, if there is one."""
+        self.session.restore(await self._saved_sign_in.async_load(*self._account))
+
+    async def _async_save_sign_in(self, refresh_token: str) -> None:
+        await self._saved_sign_in.async_save(*self._account, refresh_token)
 
     @property
     def rate_limit_wait(self) -> float:

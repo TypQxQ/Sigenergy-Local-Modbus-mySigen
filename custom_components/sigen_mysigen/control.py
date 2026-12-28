@@ -1312,7 +1312,7 @@ async def async_set_smart_load(
     on: bool,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> str:
-    """Switch a smart load on a SigenStor or Gateway port on or off.
+    """Switch a smart load on or off.
 
     Remote EMS does not switch smart loads and the app does not block it, so
     it is not checked. The load must be under manual control in mySigen,

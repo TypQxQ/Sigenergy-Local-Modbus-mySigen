@@ -72,7 +72,7 @@ The 1-minute max and min, the phase sequence and the generator readings stay in 
 
 ## 🔋 Battery modules
 
-Sigenergy ESS reads each inverter's battery as a whole. mySigen also knows each **battery module**, so every module gets a device of its own, **Sigen battery module 1**, 2 and so on, under its inverter and listed with the other Sigenergy ESS devices. They appear by themselves when mySigen lists modules, and go away when you remove the add-on.
+Sigenergy ESS reads each inverter's battery as a whole. mySigen also knows each **battery module**, so every module gets a device of its own, **Sigen battery module 1**, 2 and so on, listed under this add-on and connected via its inverter. They appear by themselves when mySigen lists modules, and go away when you remove the add-on.
 
 | | Entity | What it shows |
 | :-: | --- | --- |
@@ -214,7 +214,7 @@ Start and stop charging and the power limits stay in Sigenergy ESS. These settin
 > **Tried on two chargers so far.** Changing the charging mode, battery boost and its cut-off is confirmed on a real charger, and the V2X state reads correctly. The charge limit, V2X minimum and V2X switch have not been confirmed yet. Have a DC charger? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 > [!IMPORTANT]
-> **Surplus solar goes first to** is new and not yet tried on a plant with the add-on. mySigen takes this setting only together with the rest of the plant's energy profile, such as export and import limits. The add-on reads the profile right before a change, sends it back with only the order changed, and reads it again. If any other setting differs afterwards, you get an error that names it. Don't change other plant settings in the app at the same moment.
+> **Surplus solar goes first to** is confirmed on one plant while charging. mySigen takes this setting only together with the rest of the plant's energy profile, such as export and import limits. The add-on reads the profile right before a change, sends it back with only the order changed, and reads it again. If any other setting differs afterwards, you get an error that names it. Don't change other plant settings in the app at the same moment.
 
 ## 🔋 AC charger
 
@@ -244,20 +244,22 @@ The phases need a read of their own every ten minutes, so they are only read whi
 
 ## 💡 Smart loads
 
-A smart load is an appliance, such as a water heater, on one of the SigenStor's or the Gateway's own load ports, set up in the mySigen app. Each one gets a read-only mode sensor, also with control off, and with **Allow battery control** on also a mode select and a switch. All are disabled until you enable them:
+A smart load is an appliance, such as a water heater, on one of the SigenStor's or the Gateway's own load ports, or a device of another make that you paired with mySigen, such as a Shelly relay. You set it up in the mySigen app. Each one gets a read-only mode sensor, also with control off, and with **Allow battery control** on also a mode select and a switch. All are disabled until you enable them:
 
 | | Control | Type | What it does |
 | :-: | --- | --- | --- |
-| 💡 | Smart load *name* current control mode | Sensor | `auto` or `manual`, as the mySigen app sets the load's control. Unknown for any other mode mySigen reports, whose code is in `mode_code`. The attributes also show the `port`, whether it is `attached_to` the `sigenstor` or the `gateway`, and whether the load is `switched_on`. Read every ten minutes while the sensor is enabled. Works with control off. |
+| 💡 | Smart load *name* current control mode | Sensor | `auto` or `manual`, as the mySigen app sets the load's control. Unknown for any other mode mySigen reports, whose code is in `mode_code`. The attributes also show the `port`, whether it is `attached_to` the `sigenstor` or the `gateway`, or is a `third_party` device without a port, and whether the load is `switched_on`. Read every ten minutes while the sensor is enabled. Works with control off. |
 | 💡 | Smart load *name* control mode | Select | Sets the load's control to `auto` or `manual`, like the app. Needs **Allow battery control**. A load in a mode this add-on doesn't know is left alone and the change is refused. |
 | 💡 | Smart load *name* | Switch | Switches the load on or off, like its switch in the mySigen app. *Name* is the name you gave the load in the app. Needs **Allow battery control**. |
 
-The switch works while the load is under manual control in mySigen, which is when the app shows its switch; otherwise it is refused and nothing is sent. Set the mode select to `manual` first. Remote EMS doesn't switch smart loads, so the switch also works while Remote EMS is on. The attributes show the `port`, whether it is `attached_to` the `sigenstor` or the `gateway`, and whether the load is under `manual_control`.
+The switch works while the load is under manual control in mySigen, which is when the app shows its switch; otherwise it is refused and nothing is sent. Set the mode select to `manual` first. Remote EMS doesn't switch smart loads, so the switch also works while Remote EMS is on. The attributes show the `port`, what it is `attached_to` (`sigenstor`, `gateway` or `third_party`), and whether the load is under `manual_control`.
 
-While a switch is enabled, the states are read at every update, so a change made in the app shows within one update interval. Otherwise they are read every ten minutes while a mode sensor or select is enabled, and not at all while neither is. A load you add or remove in the app appears or goes within an hour. Power and energy of each smart load stay in Sigenergy ESS. Loads on third-party devices, such as a Shelly relay, are left out: control those directly.
+While a switch is enabled, the states are read at every update, so a change made in the app shows within one update interval. Otherwise they are read every ten minutes while a mode sensor or select is enabled, and not at all while neither is. A load you add or remove in the app appears or goes within an hour. Power and energy of smart loads on Sigen ports stay in Sigenergy ESS; for a paired Shelly, use Home Assistant's own Shelly integration.
+
+**Shelly and other paired devices.** Once a Shelly is paired with mySigen, Sigen decides its state: switch it in the Shelly app or Home Assistant's own Shelly integration, and Sigen switches it back, also in manual mode. The smart load switch here changes it in mySigen instead, so it stays. A Shelly that isn't paired with mySigen doesn't appear here; control that one directly. mySigen switches a load by its number alone, so a paired device that shares its number with another load is left out.
 
 > [!NOTE]
-> **Tried on one plant so far.** Have a smart load? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on one plant so far.** Paired Shelly devices are new in 0.2.0 and follow one user's own test. Have a smart load? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## 📅 Planned loads
 
@@ -300,12 +302,14 @@ Planned loads are read only when you use one of these actions, so they add no re
 
 ## ☀️ PV string names
 
-Names you give your PV strings in the mySigen app, such as *Rear roof*, become the names of the PV string devices in Sigenergy ESS. Their entities follow, so *Sigen Inverter PV1 Voltage* reads *Rear roof Voltage*. No control is needed for this.
+Names you give your PV strings in the mySigen app, such as *Rear roof*, are sent to Sigenergy ESS, which uses them as the names of its PV string devices. Their entities follow, so *Sigen Inverter PV1 Voltage* reads *Rear roof Voltage*. No control is needed for this.
 
-- **Your own names win.** A PV string device you renamed in Home Assistant is never changed.
-- **Each name is applied once.** Clear it in Home Assistant and the default name stays, until you change the name in the app.
+This needs Sigenergy ESS 2.1.2 or later. With an older version no names are sent, and everything else works as usual.
+
+- **Your own names win.** A PV string device you renamed in Home Assistant keeps your name. Clear it to get the name from the app.
+- **Names from earlier versions.** Before 0.2.0 the add-on renamed the devices itself. Those names are handed over to Sigenergy ESS once, so that they follow later changes in the app. Until then they stay as they are.
 - **Nothing else changes.** Entity IDs, history and the devices themselves stay as they are.
-- **Removing a name** in the app, or removing this add-on, gives the device back its default name, unless you renamed it in the meantime.
+- **Removing a name** in the app, or removing this add-on, gives the device back its default name, unless you renamed it yourself.
 
 Names are read when the connection starts and once an hour. The app has names for up to four strings per inverter.
 
@@ -355,13 +359,14 @@ Leave it out if you want another mode after Remote EMS.
 - **Tested on a few plants** in Europe and Australia, all with a Gateway and one with a DC charger. Systems without a Gateway and other regions and models are untested.
 - **One system per account.** If the account starts opening a different system, the connection reloads and checks it against your plant again.
 - **Nine of eleven languages** still need a native speaker's review.
-- **Your password is stored** in Home Assistant so it can sign in again.
+- **Your password and sign-in are stored** in Home Assistant so it can sign in again, also after a restart. Home Assistant backups contain them too, so keep those safe.
 
 ## 🩺 Troubleshooting
 
 | Symptom | What to do |
 | --- | --- |
 | Entities unavailable, Modbus fine | mySigen is unreachable or limiting requests. Wait; Modbus is unaffected. |
+| mySigen asks for an emailed code | Enter it in Home Assistant when you add the connection or are asked to sign in again. The sign-in is then kept, so a restart normally needs no new code. |
 | Repair: *belongs to a different system* | The inverter, sharing or account changed. Reconfigure with an account that has access. |
 | Repair: *not allowed to read* | Share the system with the account with **View and Edit** in the mySigen app. |
 | Repair: *Sigenergy ESS now has the grid voltage and current sensors* | See [Grid voltage and current](#grid-voltage-and-current). |
