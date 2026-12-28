@@ -538,11 +538,17 @@ class BatteryExport:
 
 
 def parse_battery_export(data: Any) -> BatteryExport | None:
-    if not isinstance(data, dict) or not isinstance(data.get("ownerSetEnable"), bool):
+    if not isinstance(data, dict):
         return None
     effective = data.get("currentEnable")
+    owner = data.get("ownerSetEnable")
+    if owner is None and isinstance(effective, bool):
+        # The owner never set a limitation, so there is none of theirs.
+        owner = False
+    if not isinstance(owner, bool):
+        return None
     return BatteryExport(
-        limited=data["ownerSetEnable"],
+        limited=owner,
         limited_in_effect=effective if isinstance(effective, bool) else None,
         installer=data.get("installerSetEnable"),
     )
