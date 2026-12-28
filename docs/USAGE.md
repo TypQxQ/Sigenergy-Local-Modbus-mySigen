@@ -211,7 +211,7 @@ Start and stop charging and the power limits stay in Sigenergy ESS. These settin
 > **Tried on two chargers so far.** Changing the charging mode, battery boost and its cut-off is confirmed on a real charger, and the V2X state reads correctly. The charge limit, V2X minimum and V2X switch have not been confirmed yet. Have a DC charger? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 > [!IMPORTANT]
-> **Surplus solar goes first to** is new and not yet tried on a plant with the add-on. mySigen takes this setting only together with the rest of the plant's energy profile, such as export and import limits. The add-on reads the profile right before a change, sends it back with only the order changed, and reads it again. If any other setting differs afterwards, you get an error that names it. Don't change other plant settings in the app at the same moment.
+> **Surplus solar goes first to** is confirmed on one plant while charging. mySigen takes this setting only together with the rest of the plant's energy profile, such as export and import limits. The add-on reads the profile right before a change, sends it back with only the order changed, and reads it again. If any other setting differs afterwards, you get an error that names it. Don't change other plant settings in the app at the same moment.
 
 ## 🔋 AC charger
 
@@ -247,16 +247,16 @@ While a switch is enabled, the states are read at every update, so a change made
 **Shelly and other paired devices.** Once a Shelly is paired with mySigen, Sigen decides its state: switch it in the Shelly app or Home Assistant's own Shelly integration, and Sigen switches it back, also in manual mode. The smart load switch here changes it in mySigen instead, so it stays. A Shelly that isn't paired with mySigen doesn't appear here; control that one directly. mySigen switches a load by its number alone, so a paired device that shares its number with another load is left out.
 
 > [!NOTE]
-> **Tried on one plant so far.** Paired Shelly devices are new in 0.2.0 Beta 6 and follow one user's own test. Have a smart load? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
+> **Tried on one plant so far.** Paired Shelly devices are new in 0.2.0 and follow one user's own test. Have a smart load? [Help test it →](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen/discussions/38)
 
 ## ☀️ PV string names
 
 Names you give your PV strings in the mySigen app, such as *Rear roof*, are sent to Sigenergy ESS, which uses them as the names of its PV string devices. Their entities follow, so *Sigen Inverter PV1 Voltage* reads *Rear roof Voltage*. No control is needed for this.
 
-This needs Sigenergy ESS 2.1.2 Beta 2 or later. With an older version no names are sent, and everything else works as usual.
+This needs Sigenergy ESS 2.1.2 or later. With an older version no names are sent, and everything else works as usual.
 
 - **Your own names win.** A PV string device you renamed in Home Assistant keeps your name. Clear it to get the name from the app.
-- **Names from earlier versions.** Before 0.2.0 Beta 5 the add-on renamed the devices itself. Those names are handed over to Sigenergy ESS once, so that they follow later changes in the app. Until then they stay as they are.
+- **Names from earlier versions.** Before 0.2.0 the add-on renamed the devices itself. Those names are handed over to Sigenergy ESS once, so that they follow later changes in the app. Until then they stay as they are.
 - **Nothing else changes.** Entity IDs, history and the devices themselves stay as they are.
 - **Removing a name** in the app, or removing this add-on, gives the device back its default name, unless you renamed it yourself.
 
