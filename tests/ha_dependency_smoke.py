@@ -379,7 +379,12 @@ async def check_reads_follow_enabled_entities(hass):
 
     # A new connection: the AI settings once, for the vacation mode switch.
     assert await reads() == {"peak_shaving", "ai_settings"}
+    # Values from before the entities were disabled don't stay in diagnostics.
+    coordinator.grid_connection, coordinator.available_modes = "on_grid", frozenset({1})
+    coordinator.custom_profiles = {"Winter": 31}
     assert await reads() == {"peak_shaving"}
+    assert coordinator.grid_connection is None
+    assert not coordinator.available_modes and not coordinator.custom_profiles
     assert coordinator.setting_problems["battery_export"] == "not_enabled"
     for platform, key, wanted in (
         ("select", "operating_mode", {"mode_choices", "current_mode"}),

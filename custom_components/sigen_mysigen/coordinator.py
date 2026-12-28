@@ -791,7 +791,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
 
     async def _async_read_settings_locked(self) -> None:
         self._settings_read_at = time.monotonic()
-        if self.allow_control and self._read_wanted("mode_choices") and self._modes_due:
+        if not self._read_wanted("mode_choices"):
+            self.available_modes, self.custom_profiles = frozenset(), {}
+        elif self.allow_control and self._modes_due:
             try:
                 choices = await self.session.async_mode_choices()
             except (MySigenConnectionError, MySigenPermissionError) as err:
@@ -827,7 +829,9 @@ class MySigenCoordinator(DataUpdateCoordinator[MySigenData]):
             except MySigenConnectionError as err:
                 _LOGGER.debug("mySigen %s read failed: %s", name, err)
                 self.setting_problems[name] = "read_failed"
-        if self.allow_grid_disconnect and self._read_wanted("grid_connection"):
+        if not self._read_wanted("grid_connection"):
+            self.grid_connection = None
+        elif self.allow_grid_disconnect:
             await self._async_read_grid_locked()
 
     def record_command(self, action: str, result: str) -> None:
