@@ -286,7 +286,7 @@ The types are `car_charging`, `heat_pump`, `hot_water`, `floor_heating`, `heatin
 Planned loads are read only when you use one of these actions, so they add no regular reads.
 
 > [!NOTE]
-> **Not tried on a plant yet**, and it isn't known how much Sigen AI changes its plan for such a load. The requests were found by [hanskusters/home-assistant-sigencloud](https://github.com/hanskusters/home-assistant-sigencloud).
+> **Only the list has been read on a real plant.** Adding and removing a load haven't been tried, and it isn't known how much Sigen AI changes its plan for such a load. The requests were found by [hanskusters/home-assistant-sigencloud](https://github.com/hanskusters/home-assistant-sigencloud).
 
 ## 💰 Electricity prices
 
@@ -298,7 +298,7 @@ Planned loads are read only when you use one of these actions, so they add no re
 - The sensors are *unknown* when no tariff is set up in the app, and unavailable when mySigen's list doesn't cover the moment or couldn't be read.
 
 > [!NOTE]
-> **Not tried on a plant yet.** Compare the prices with the app before you rely on them. The request was found through [tomhollander/SigCompanion](https://github.com/tomhollander/SigCompanion).
+> **Read on one plant so far**, where the list covered the whole day. Compare the prices with the app before you rely on them. The request was found through [tomhollander/SigCompanion](https://github.com/tomhollander/SigCompanion).
 
 ## ☀️ PV string names
 
